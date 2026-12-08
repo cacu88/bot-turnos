@@ -11,7 +11,9 @@
     "test": "node --test \"tests/**/*.test.ts\"",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env.local node_modules/drizzle-kit/bin.cjs migrate",
-    "bot:local": "node --env-file-if-exists=.env.local scripts/poll.ts"
+    "bot:local": "node --env-file-if-exists=.env.local scripts/poll.ts",
+    "prod:migrate": "node --env-file=.env.production.local node_modules/drizzle-kit/bin.cjs migrate",
+    "prod:webhook": "node --env-file=.env.production.local scripts/set-webhook.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

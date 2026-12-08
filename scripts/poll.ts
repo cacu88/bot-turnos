@@ -2,9 +2,18 @@
 // nuevos ("long polling") y los procesa igual que el servidor.
 // Uso: npm run bot:local   (Ctrl+C para cortar)
 import { handleIncoming } from "../src/lib/bot.ts";
-import { deleteWebhook, getUpdates, parseUpdate, sendMessage } from "../src/lib/telegram.ts";
+import { deleteWebhook, getUpdates, getWebhookInfo, parseUpdate, sendMessage } from "../src/lib/telegram.ts";
 
-// Telegram no deja usar las dos formas a la vez: se apaga el webhook (si había).
+// Telegram no deja usar las dos formas a la vez. Si el bot está publicado
+// (tiene webhook), arrancar acá lo desconectaría de producción: se frena.
+const { url } = await getWebhookInfo();
+if (url && !process.argv.includes("--force")) {
+  console.error(`⛔ Este bot está publicado (${url}).
+Si lo arrancás acá, deja de responder en producción.
+- Para probar en tu Mac, usá otro bot de prueba (otro token en .env.local).
+- Si igual querés: npm run bot:local -- --force (y después volvé a correr npm run prod:webhook).`);
+  process.exit(1);
+}
 await deleteWebhook();
 console.log("🤖 Bot escuchando. Escribile en Telegram (Ctrl+C para cortar).");
 

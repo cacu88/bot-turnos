@@ -69,3 +69,13 @@ export async function getUpdates(offset: number): Promise<unknown[]> {
 export async function deleteWebhook(): Promise<void> {
   await call("deleteWebhook", {});
 }
+
+// Producción: Telegram manda cada mensaje a esta URL, con el secreto en un header.
+export async function setWebhook(url: string, secret: string): Promise<void> {
+  await call("setWebhook", { url, secret_token: secret, allowed_updates: ["message"], drop_pending_updates: true });
+}
+
+export type WebhookInfo = { url: string; pending_update_count: number; last_error_message?: string; last_error_date?: number };
+export async function getWebhookInfo(): Promise<WebhookInfo> {
+  return call<WebhookInfo>("getWebhookInfo", {});
+}
