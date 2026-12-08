@@ -111,6 +111,38 @@ describe("el bot", () => {
   });
 });
 
+describe("turnos", () => {
+  const NOW = Date.parse("2026-12-10T09:00:00-03:00");
+  // IA de mentira que reserva con la herramienta (y opcionalmente falla después).
+  const bookingAi = (failAfter: boolean) => () => async (_s: string, _h: Turn[], tools?: import("../src/lib/ai.ts").Tool[]) => {
+    const r = await tools!.find((t) => t.name === "reservar_turno")!.run({ fecha: "2026-12-12", hora: "11:00", servicio: "Corte de pelo", nombre: "Ana" });
+    if (failAfter) throw new AiUnavailable("503 después de reservar");
+    return r.ok ? "¡Reservado!" : "No se pudo";
+  };
+
+  test("al reservar, le avisa al dueño", async () => {
+    sent.length = 0;
+    await handleIncoming(tg(400, 6, "corte el sábado 11:00, Ana"), send, { ai: bookingAi(false), now: NOW, ownerChatId: "telegram:999" });
+    assert.equal(sent[0].text, "¡Reservado!");
+    assert.equal(sent[1].chatId, "telegram:999");
+    assert.match(sent[1].text, /Nuevo turno: Ana · Corte de pelo · sábado, 12 de diciembre a las 11:00/);
+  });
+
+  test("si la IA falla después de reservar, el cliente igual recibe la confirmación", async () => {
+    sent.length = 0;
+    await db.delete((await import("../src/db/schema.ts")).appointments);
+    await handleIncoming(tg(401, 7, "reservame"), send, { ai: bookingAi(true), now: NOW, ownerChatId: "telegram:999" });
+    assert.match(sent[0].text, /Listo! Tu turno quedó reservado: Corte de pelo el sábado, 12 de diciembre a las 11:00/);
+    assert.match(sent[1].text, /Nuevo turno/);
+  });
+
+  test("/id: muestra el identificador del chat (para OWNER_CHAT_ID)", async () => {
+    sent.length = 0;
+    await handleIncoming(tg(402, 8, "/id"), send, deps);
+    assert.equal(sent[0].text, "Tu identificador de chat es: telegram:8");
+  });
+});
+
 describe("webhook", () => {
   test("solo acepta pedidos con el secreto correcto", () => {
     const h = (value?: string) => new Headers(value ? { "x-telegram-bot-api-secret-token": value } : {});

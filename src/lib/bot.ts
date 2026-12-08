@@ -4,6 +4,8 @@ import { messages, processedUpdates } from "../db/schema.ts";
 import { AiUnavailable, type Ai, type Turn } from "./ai.ts";
 import { business, systemPrompt } from "./business.ts";
 import { createGemini } from "./gemini.ts";
+import { formatUy, type Booking } from "./schedule.ts";
+import { bookingTools, type Effects } from "./tools.ts";
 
 // El corazón del bot, sin saber de qué canal viene el mensaje ni qué IA responde.
 
@@ -42,13 +44,29 @@ async function recentHistory(chatId: string): Promise<Turn[]> {
 }
 
 function welcome(name: string | null): string {
-  return `¡Hola${name ? ` ${name}` : ""}! 👋 Soy el asistente de ${business.name}. Te puedo contar precios y horarios, y ayudarte a sacar turno. ¿En qué te ayudo?`;
+  return `¡Hola${name ? ` ${name}` : ""}! 👋 Soy el asistente de ${business.name}. Te cuento precios y horarios, y te reservo un turno. ¿En qué te ayudo?`;
+}
+
+const when = (b: Booking) => `${formatUy(b.startsAt).long} a las ${formatUy(b.startsAt).time}`;
+
+// Aviso al dueño (su chat va en OWNER_CHAT_ID). Si falla, el cliente igual tiene su turno.
+async function notifyOwner(send: Send, effects: Effects, ownerChatId: string | undefined) {
+  if (!ownerChatId) return;
+  const lines = [
+    effects.booked && `📅 Nuevo turno: ${effects.booked.customerName} · ${effects.booked.service} · ${when(effects.booked)}`,
+    effects.cancelled && `❌ Cancelado: ${effects.cancelled.customerName} · ${effects.cancelled.service} · ${when(effects.cancelled)}`,
+  ].filter(Boolean);
+  if (lines.length) await send(ownerChatId, lines.join("\n")).catch((error) => console.error("No se pudo avisar al dueño:", error));
 }
 
 export async function handleIncoming(
   msg: Incoming,
   send: Send,
-  { ai = geminiFromEnv, now = Date.now() }: { ai?: () => Ai; now?: number } = {},
+  {
+    ai = geminiFromEnv,
+    now = Date.now(),
+    ownerChatId = process.env.OWNER_CHAT_ID,
+  }: { ai?: () => Ai; now?: number; ownerChatId?: string } = {},
 ): Promise<"replied" | "duplicate"> {
   // Si el mensaje ya se procesó (Telegram lo reenvió), no se contesta de nuevo.
   const fresh = await db
@@ -62,23 +80,36 @@ export async function handleIncoming(
     await send(msg.chatId, "Por ahora solo entiendo mensajes de texto 🙂");
     return "replied";
   }
+  // /id: para que el dueño sepa qué poner en OWNER_CHAT_ID.
+  if (msg.text.trim() === "/id") {
+    await send(msg.chatId, `Tu identificador de chat es: ${msg.chatId}`);
+    return "replied";
+  }
 
   // /start (al tocar "Iniciar"): saludo fijo, sin gastar la IA.
   let reply: string;
+  const effects: Effects = {};
   if (msg.text.trim() === "/start") {
     reply = welcome(msg.name);
   } else {
     await db.insert(messages).values({ chatId: msg.chatId, role: "user", text: msg.text, createdAt: now });
     try {
-      reply = await ai()(systemPrompt(), await recentHistory(msg.chatId));
+      reply = await ai()(systemPrompt(now), await recentHistory(msg.chatId), bookingTools(msg.chatId, effects, now));
     } catch (error) {
       if (!(error instanceof AiUnavailable)) console.error("Error de la IA:", error);
-      await send(msg.chatId, BUSY_REPLY);
-      return "replied"; // no se guarda: no es parte de la charla
+      if (!effects.booked && !effects.cancelled) {
+        await send(msg.chatId, BUSY_REPLY);
+        return "replied"; // no se guarda: no es parte de la charla
+      }
+      // La IA falló DESPUÉS de reservar o cancelar: se confirma igual, sin IA.
+      reply = effects.booked
+        ? `¡Listo! Tu turno quedó reservado: ${effects.booked.service} el ${when(effects.booked)} ✂️`
+        : `Listo, cancelé tu turno de ${effects.cancelled!.service} del ${when(effects.cancelled!)}.`;
     }
   }
 
   await send(msg.chatId, reply);
   await db.insert(messages).values({ chatId: msg.chatId, role: "bot", text: reply, createdAt: Date.now() });
+  await notifyOwner(send, effects, ownerChatId);
   return "replied";
 }

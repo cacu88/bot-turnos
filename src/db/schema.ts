@@ -1,4 +1,5 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 // Mensajes que ya procesamos. Telegram reenvía un mensaje si tardamos en
 // responderle: con esto cada uno se contesta una sola vez.
@@ -18,4 +19,24 @@ export const messages = sqliteTable(
     createdAt: integer("created_at").notNull(),
   },
   (t) => [index("messages_chat_idx").on(t.chatId, t.createdAt)],
+);
+
+// Turnos reservados. Un solo profesional: dos turnos activos no pueden
+// empezar a la misma hora (lo asegura la base, aunque lleguen a la vez).
+export const appointments = sqliteTable(
+  "appointments",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    chatId: text("chat_id").notNull(), // quién lo reservó (para que solo él lo cancele)
+    customerName: text("customer_name").notNull(),
+    service: text("service").notNull(),
+    startsAt: integer("starts_at").notNull(), // ms UTC
+    endsAt: integer("ends_at").notNull(),
+    createdAt: integer("created_at").notNull(),
+    cancelledAt: integer("cancelled_at"),
+  },
+  (t) => [
+    uniqueIndex("appointments_start_active").on(t.startsAt).where(sql`${t.cancelledAt} is null`),
+    index("appointments_chat_idx").on(t.chatId),
+  ],
 );

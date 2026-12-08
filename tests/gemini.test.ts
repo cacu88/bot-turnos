@@ -59,3 +59,66 @@ describe("Gemini", () => {
     assert.equal(await createGemini("k", ["a", "b"], g.fetcher)("s", [{ role: "user", text: "x" }]), "ok");
   });
 });
+
+describe("Gemini con herramientas", () => {
+  const callPart = (name: string, args: object) => ({ functionCall: { name, args, id: `id-${name}` }, thoughtSignature: "FIRMA" });
+  const reply = (parts: object[]) => () => Response.json({ candidates: [{ content: { role: "model", parts } }] });
+  const tool = (name: string, run: (a: unknown) => Promise<Record<string, unknown>>) => ({
+    name,
+    description: "d",
+    parameters: { type: "object" as const, properties: {}, required: [] },
+    run,
+  });
+
+  test("ejecuta la herramienta, devuelve el resultado con su id y la firma intacta", async () => {
+    const answers = [reply([callPart("consultar_horarios", { fecha: "2026-12-12" })]), reply([{ text: "Hay 10:00" }])];
+    const bodies: { contents: { role: string; parts: Record<string, unknown>[] }[]; tools: unknown }[] = [];
+    const fetcher = (async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return answers.shift()!();
+    }) as typeof fetch;
+    const seenArgs: unknown[] = [];
+    const ai = createGemini("k", ["a"], fetcher);
+    const out = await ai("s", [{ role: "user", text: "horarios?" }], [
+      tool("consultar_horarios", async (a) => {
+        seenArgs.push(a);
+        return { ok: true, free: ["10:00"] };
+      }),
+    ]);
+    assert.equal(out, "Hay 10:00");
+    assert.deepEqual(seenArgs, [{ fecha: "2026-12-12" }]);
+    assert.ok(bodies[0].tools, "manda las herramientas");
+    const second = bodies[1].contents;
+    assert.equal(second[1].role, "model");
+    assert.equal(second[1].parts[0].thoughtSignature, "FIRMA");
+    assert.deepEqual(second[2], {
+      role: "user",
+      parts: [{ functionResponse: { name: "consultar_horarios", id: "id-consultar_horarios", response: { ok: true, free: ["10:00"] } } }],
+    });
+  });
+
+  test("si se satura DESPUÉS de usar una herramienta, no repite todo con otro modelo", async () => {
+    let runs = 0;
+    const g = fakeGoogle({ a: reply([callPart("reservar_turno", {})]), b: ok("no debería llegar") });
+    let callsToA = 0;
+    const fetcher = (async (url: string, init: RequestInit) => {
+      if (url.includes("/a:") && ++callsToA > 1) return status(503)();
+      return g.fetcher(url, init);
+    }) as typeof fetch;
+    const ai = createGemini("k", ["a", "b"], fetcher);
+    await assert.rejects(
+      ai("s", [{ role: "user", text: "reservá" }], [tool("reservar_turno", async () => (runs++, { ok: true }))]),
+      AiUnavailable,
+    );
+    assert.equal(runs, 1); // se reservó una sola vez
+    assert.equal(g.calls.some((c) => c.model === "b"), false);
+  });
+
+  test("herramienta que no existe: se lo dice a la IA en vez de romper", async () => {
+    const answers = [reply([callPart("borrar_todo", {})]), reply([{ text: "No puedo" }])];
+    const bodies: { contents: { parts: Record<string, unknown>[] }[] }[] = [];
+    const fetcher = (async (_u: string, init: RequestInit) => (bodies.push(JSON.parse(String(init.body))), answers.shift()!())) as typeof fetch;
+    assert.equal(await createGemini("k", ["a"], fetcher)("s", [{ role: "user", text: "x" }], []), "No puedo");
+    assert.match(JSON.stringify(bodies[1].contents.at(-1)), /No existe la herramienta borrar_todo/);
+  });
+});
