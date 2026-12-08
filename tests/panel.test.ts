@@ -76,21 +76,39 @@ describe("login del panel", () => {
   });
 });
 
-describe("freno a quien prueba contraseñas", () => {
-  test("pasados 10 fallos en 15 minutos se traba, y se destraba solo", async () => {
+describe("freno a quien prueba contraseñas (por IP)", () => {
+  const IP = "203.0.113.7";
+  test("pasados 10 fallos en 15 minutos se traba esa IP, y se destraba sola", async () => {
     await db.delete(loginFailures);
-    for (let i = 0; i < auth.MAX_FAILURES - 1; i++) await auth.recordLoginFailure(NOW + i);
-    assert.equal(await auth.loginLocked(NOW + 100), false);
-    await auth.recordLoginFailure(NOW + 100);
-    assert.equal(await auth.loginLocked(NOW + 200), true);
-    assert.equal(await auth.loginLocked(NOW + auth.LOCK_MINUTES * 60_000 + 200), false);
+    for (let i = 0; i < auth.MAX_FAILURES - 1; i++) await auth.recordLoginFailure(IP, NOW + i);
+    assert.equal(await auth.loginLocked(IP, NOW + 100), false);
+    await auth.recordLoginFailure(IP, NOW + 100);
+    assert.equal(await auth.loginLocked(IP, NOW + 200), true);
+    assert.equal(await auth.loginLocked(IP, NOW + auth.LOCK_MINUTES * 60_000 + 200), false);
+  });
+
+  test("otra IP (el dueño) puede entrar aunque una esté trabada", async () => {
+    assert.equal(await auth.loginLocked(IP, NOW + 200), true);
+    assert.equal(await auth.loginLocked("198.51.100.1", NOW + 200), false);
+  });
+
+  test("no se guarda la IP real, solo un hash", async () => {
+    const rows = await db.select().from(loginFailures);
+    assert.ok(rows.length > 0);
+    assert.ok(rows.every((r) => !r.ipHash.includes(IP) && r.ipHash === auth.ipHash(IP)));
   });
 
   test("los fallos viejos se borran (no acumula basura)", async () => {
     await db.delete(loginFailures);
-    await auth.recordLoginFailure(NOW - 2 * DAY);
-    await auth.recordLoginFailure(NOW);
+    await auth.recordLoginFailure(IP, NOW - 2 * DAY);
+    await auth.recordLoginFailure(IP, NOW);
     assert.equal((await db.select().from(loginFailures)).length, 1);
+  });
+
+  test("toma la IP del visitante del primer valor de x-forwarded-for", () => {
+    assert.equal(auth.clientIp(new Headers({ "x-forwarded-for": "203.0.113.7, 10.0.0.1" })), "203.0.113.7");
+    assert.equal(auth.clientIp(new Headers({ "x-real-ip": "198.51.100.1" })), "198.51.100.1");
+    assert.equal(auth.clientIp(new Headers()), "desconocida");
   });
 });
 
@@ -105,6 +123,13 @@ describe("agenda del dueño", () => {
     assert.deepEqual(await agenda.dayAgenda("no-es-fecha"), []);
   });
 
+  test("números del día: total, confirmados y facturación estimada", async () => {
+    await appointment("telegram:1", "2026-12-12", "10:00", { confirmedAt: NOW });
+    await appointment("telegram:2", "2026-12-12", "11:00", { service: "Corte y barba" });
+    assert.deepEqual(agenda.dayStats(await agenda.dayAgenda("2026-12-12")), { total: 2, confirmed: 1, revenue: 450 + 650 });
+    assert.deepEqual(agenda.dayStats([]), { total: 0, confirmed: 0, revenue: 0 });
+  });
+
   test("resumen de la semana: cuenta turnos y marca bloqueados", async () => {
     await appointment("telegram:1", "2026-12-11", "10:00");
     await appointment("telegram:2", "2026-12-11", "11:00");
@@ -112,6 +137,8 @@ describe("agenda del dueño", () => {
     const week = await agenda.weekSummary("2026-12-10");
     assert.equal(week.length, 7);
     assert.deepEqual(week.slice(0, 3).map((d) => [d.date, d.count, d.blocked]), [["2026-12-10", 0, false], ["2026-12-11", 2, false], ["2026-12-12", 0, true]]);
+    // Domingo 13 y lunes 14 el local no abre.
+    assert.deepEqual(week.map((d) => d.closed), [false, false, false, true, true, false, false]);
   });
 
   test("fechas: suma días cruzando mes y año, y rechaza las inexistentes", () => {

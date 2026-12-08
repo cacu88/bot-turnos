@@ -1,10 +1,10 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { blockDay, cancelByOwner, isValidDate, unblockDay } from "@/lib/agenda";
-import { createSession, LOCK_MINUTES, loginLocked, panelPassword, passwordMatches, recordLoginFailure, SESSION_COOKIE, SESSION_DAYS } from "@/lib/panel-auth";
+import { clientIp, createSession, LOCK_MINUTES, loginLocked, panelPassword, passwordMatches, recordLoginFailure, SESSION_COOKIE, SESSION_DAYS } from "@/lib/panel-auth";
 import { sendMessage } from "@/lib/telegram";
 import { requireOwner } from "./session";
 
@@ -13,9 +13,10 @@ export type FormState = { error?: string; notice?: string } | undefined;
 export async function login(_prev: FormState, formData: FormData): Promise<FormState> {
   const password = panelPassword();
   if (!password) return { error: "El panel está apagado: falta PANEL_PASSWORD (mínimo 12 caracteres)." };
-  if (await loginLocked()) return { error: `Demasiados intentos fallidos. Probá de nuevo en ${LOCK_MINUTES} minutos.` };
+  const ip = clientIp(await headers());
+  if (await loginLocked(ip)) return { error: `Demasiados intentos fallidos. Probá de nuevo en ${LOCK_MINUTES} minutos.` };
   if (!passwordMatches(String(formData.get("password") ?? ""), password)) {
-    await recordLoginFailure();
+    await recordLoginFailure(ip);
     await new Promise((r) => setTimeout(r, 1000)); // además, cada intento fallido tarda
     return { error: "Contraseña incorrecta." };
   }

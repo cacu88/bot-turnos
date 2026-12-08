@@ -69,7 +69,12 @@ export const blockedDays = sqliteTable("blocked_days", {
 });
 
 // Intentos fallidos de entrar al panel (para trabar a quien prueba contraseñas en serie).
-export const loginFailures = sqliteTable("login_failures", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  at: integer("at").notNull(),
-});
+export const loginFailures = sqliteTable(
+  "login_failures",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    at: integer("at").notNull(),
+    ipHash: text("ip_hash").notNull().default(""), // hash de la IP: se compara sin guardar la IP real
+  },
+  (t) => [index("login_failures_ip_idx").on(t.ipHash, t.at)],
+);

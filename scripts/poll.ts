@@ -2,7 +2,7 @@
 // nuevos ("long polling") y los procesa igual que el servidor.
 // Uso: npm run bot:local   (Ctrl+C para cortar)
 import { handleIncoming } from "../src/lib/bot.ts";
-import { ackButton, clearButtons, deleteWebhook, getUpdates, getWebhookInfo, parseUpdate, sendMessage } from "../src/lib/telegram.ts";
+import { ackButton, clearButtons, deleteWebhook, getUpdates, getWebhookInfo, parseUpdate, sendMessage, sendTyping } from "../src/lib/telegram.ts";
 
 // Telegram no deja usar las dos formas a la vez. Si el bot está publicado
 // (tiene webhook), arrancar acá lo desconectaría de producción: se frena.
@@ -26,7 +26,7 @@ for (;;) {
       const msg = parseUpdate(raw);
       if (!msg) continue;
       if (msg.action) await ackButton(raw);
-      const result = await handleIncoming(msg, sendMessage);
+      const result = await handleIncoming(msg, sendMessage, { typing: sendTyping });
       if (msg.action) await clearButtons(raw);
       console.log(`${result === "replied" ? "↩️" : "⏭️ repetido"} ${msg.name ?? msg.chatId}: ${msg.action ? `[botón ${msg.action}]` : (msg.text ?? "(no es texto)")}`);
     }

@@ -2,6 +2,7 @@ import { and, asc, eq, gt, gte, isNull, lt } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { appointments, blockedDays, messages } from "../db/schema.ts";
 import type { Send } from "./bot.ts";
+import { business } from "./business.ts";
 import { formatUy, uyTime, type Booking } from "./schedule.ts";
 
 // Lo que hace el dueño desde el panel: ver la agenda, cancelar turnos y bloquear días.
@@ -41,6 +42,16 @@ export async function dayAgenda(date: string): Promise<AgendaItem[]> {
   }));
 }
 
+// Números del día para el dueño: cuántos turnos, cuántos confirmaron y cuánto factura si vienen todos.
+export function dayStats(items: AgendaItem[]) {
+  const price = (service: string) => business.services.find((s) => s.name === service)?.price ?? 0;
+  return {
+    total: items.length,
+    confirmed: items.filter((a) => a.confirmed).length,
+    revenue: items.reduce((sum, a) => sum + price(a.service), 0),
+  };
+}
+
 // Resumen de los próximos días: cuántos turnos hay y si está bloqueado (2 consultas en total).
 export async function weekSummary(fromDate: string, days = 7) {
   const dates = Array.from({ length: days }, (_, i) => addDays(fromDate, i)).filter((d): d is string => d !== null);
@@ -59,6 +70,7 @@ export async function weekSummary(fromDate: string, days = 7) {
     label: formatUy(uyTime(date, "12:00")!).long,
     count: rows.filter((r) => formatUy(r.startsAt).date === date).length,
     blocked: blockedSet.has(date),
+    closed: !business.openDays.includes(new Date(uyTime(date, "12:00")!).getUTCDay()), // día que no abre (ej: domingo)
   }));
 }
 

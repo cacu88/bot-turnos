@@ -10,7 +10,7 @@ process.env.DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), "bot-")), "te
 const { migrate } = await import("drizzle-orm/libsql/migrator");
 const { db } = await import("../src/db/index.ts");
 const { messages } = await import("../src/db/schema.ts");
-const { BUSY_REPLY, DAILY_LIMIT_REPLY, LIMITS, TOO_FAST_REPLY, handleIncoming } = await import("../src/lib/bot.ts");
+const { BUSY_REPLY, DAILY_LIMIT_REPLY, LIMITS, MENU, TOO_FAST_REPLY, handleIncoming, infoText } = await import("../src/lib/bot.ts");
 const { AiUnavailable } = await import("../src/lib/ai.ts");
 const { isFromTelegram, parseUpdate } = await import("../src/lib/telegram.ts");
 type Turn = import("../src/lib/ai.ts").Turn;
@@ -163,6 +163,62 @@ describe("turnos", () => {
     sent.length = 0;
     await handleIncoming(tg(402, 8, "/id"), send, deps);
     assert.equal(sent[0].text, "Tu identificador de chat es: telegram:8");
+  });
+});
+
+describe("atajos del saludo y 'escribiendo…'", () => {
+  const press = (updateId: number, chat: number, data: string) =>
+    parseUpdate({ update_id: updateId, callback_query: { id: "cb", data, from: { first_name: "Ana" }, message: { chat: { id: chat }, message_id: 1 } } })!;
+
+  test("/start saluda con los 3 atajos, sin IA", async () => {
+    sent.length = 0;
+    let aiCalls = 0;
+    await handleIncoming(tg(800, 80, "/start"), send, { ai: () => async () => (aiCalls++, "x") });
+    assert.deepEqual(sent[0].buttons, MENU);
+    assert.equal(aiCalls, 0);
+  });
+
+  test("💈 Precios y horarios: datos fijos del negocio, sin IA", async () => {
+    sent.length = 0;
+    let aiCalls = 0;
+    await handleIncoming(press(801, 80, "menu:info"), send, { ai: () => async () => (aiCalls++, "x") });
+    assert.equal(sent[0].text, infoText());
+    assert.match(sent[0].text, /Corte de pelo: \$U 450/);
+    assert.equal(aiCalls, 0);
+  });
+
+  test("🔎 Mi turno sin turnos: lo dice y ofrece buscar uno", async () => {
+    sent.length = 0;
+    await handleIncoming(press(802, 80, "menu:mine"), send, deps);
+    assert.match(sent[0].text, /No tenés turnos reservados/);
+  });
+
+  test("📅 Sacar turno: sigue como si lo hubiera escrito (lo atiende la IA)", async () => {
+    sent.length = 0;
+    const seenHere: Turn[][] = [];
+    await handleIncoming(press(803, 81, "menu:turno"), send, { ai: () => async (_s: string, h: Turn[]) => (seenHere.push(h), "¿Qué servicio?") });
+    assert.equal(seenHere[0].at(-1)?.text, "Quiero sacar un turno");
+    assert.equal(sent[0].text, "¿Qué servicio?");
+  });
+
+  test("muestra 'escribiendo…' antes de llamar a la IA (y si falla, contesta igual)", async () => {
+    sent.length = 0;
+    const order: string[] = [];
+    const typing = async () => {
+      order.push("typing");
+      throw new Error("Telegram caído");
+    };
+    await handleIncoming(tg(804, 82, "hola"), send, { ai: () => async () => (order.push("ai"), "hola!"), typing });
+    assert.deepEqual(order, ["typing", "ai"]);
+    assert.equal(sent[0].text, "hola!");
+  });
+
+  test("/start, /id y botones no muestran 'escribiendo…' (no hay IA)", async () => {
+    let typed = 0;
+    const typing = async () => void typed++;
+    await handleIncoming(tg(805, 83, "/start"), send, { ...deps, typing });
+    await handleIncoming(press(806, 83, "menu:info"), send, { ...deps, typing });
+    assert.equal(typed, 0);
   });
 });
 

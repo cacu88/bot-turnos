@@ -39,6 +39,12 @@ test("entra y ve la agenda de mañana con quién confirmó", async ({ page }) =>
   await expect(ana).toContainText("10:00");
   await expect(ana).toContainText("✅ confirmó");
   await expect(page.getByRole("listitem").filter({ hasText: "Beto" })).toContainText("sin confirmar");
+  // Números del día: 2 cortes de $U 450, 1 confirmado.
+  await expect(page.getByText("1/2")).toBeVisible();
+  await expect(page.getByText("$U 900")).toBeVisible();
+  await page.screenshot({ path: "test-results/panel-manana.png", fullPage: true });
+  await page.getByRole("link", { name: "Volver a hoy" }).click();
+  await expect(page.getByRole("heading", { name: /^Hoy, / })).toBeVisible();
 });
 
 test("cancelar pide confirmación: si dice que no, no pasa nada", async ({ page }) => {

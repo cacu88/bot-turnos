@@ -2,7 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { pendingBookings } from "../db/schema.ts";
 import type { Button } from "./bot.ts";
-import { book, checkBooking, formatUy, type BookingInput, type Result } from "./schedule.ts";
+import { book, checkBooking, formatUy, freeSlots, type BookingInput, type Result } from "./schedule.ts";
 import type { Effects } from "./tools.ts";
 
 // Confirmación obligatoria: la IA no reserva, arma una PROPUESTA. El cliente ve un
@@ -77,10 +77,20 @@ export async function answerProposal(
     const error = result.ok ? "" : result.error;
     const reply = error.startsWith("Ya tiene un turno")
       ? `No pude reservarlo: ${error.replace("Ya tiene", "ya tenés").replace("tiene que", "tenés que")}`
-      : "Uy, ese horario ya no está disponible 😕 ¿Te busco otro?";
+      : await alternatives(p.date, p.time, p.service, now);
     return { label, reply, effects };
   }
   effects.booked = booking;
   const { long, time } = formatUy(booking.startsAt);
   return { label, reply: `¡Listo! Tu turno quedó reservado: ${booking.service} el ${long} a las ${time} ✂️`, effects };
+}
+
+// El horario se ocupó mientras el cliente lo pensaba: le ofrecemos los más cercanos ese día.
+async function alternatives(date: string, time: string, service: string, now: number): Promise<string> {
+  const slots = await freeSlots(date, service, now);
+  const free = slots.ok ? (slots.free as string[]) : [];
+  if (free.length === 0) return `Uy, las ${time} se ocupó y ese día ya no quedan horarios 😕 ¿Te busco otro día?`;
+  const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+  const closest = [...free].sort((a, b) => Math.abs(minutes(a) - minutes(time)) - Math.abs(minutes(b) - minutes(time))).slice(0, 3).sort();
+  return `Uy, las ${time} se ocupó recién 😕 Ese día quedan libres: ${closest.join(", ")}. ¿Te sirve alguno?`;
 }

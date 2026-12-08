@@ -87,13 +87,19 @@ async function call<T>(method: string, body: Record<string, unknown>): Promise<T
 }
 
 // chatId viene como "telegram:123": Telegram quiere solo el número.
-// Los botones van en una fila, debajo del mensaje.
+// Hasta 2 botones van en una fila; más de 2, uno por fila (en el celular no se cortan).
 export async function sendMessage(chatId: string, text: string, buttons?: Button[]): Promise<void> {
+  const keys = buttons?.map((b) => ({ text: b.text, callback_data: b.action })) ?? [];
   await call("sendMessage", {
     chat_id: chatId.replace(/^telegram:/, ""),
     text,
-    ...(buttons?.length && { reply_markup: { inline_keyboard: [buttons.map((b) => ({ text: b.text, callback_data: b.action }))] } }),
+    ...(keys.length && { reply_markup: { inline_keyboard: keys.length > 2 ? keys.map((k) => [k]) : [keys] } }),
   });
+}
+
+// "Escribiendo…" arriba del chat mientras piensa la IA (dura unos 5 segundos o hasta que llega la respuesta).
+export async function sendTyping(chatId: string): Promise<void> {
+  await call("sendChatAction", { chat_id: chatId.replace(/^telegram:/, ""), action: "typing" });
 }
 
 // Solo para desarrollo (scripts/poll.ts): pide los mensajes nuevos a Telegram

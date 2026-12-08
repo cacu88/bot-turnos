@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { gt, lt } from "drizzle-orm";
+import { and, eq, gt, lt } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { loginFailures } from "../db/schema.ts";
 
@@ -41,17 +41,30 @@ export function isValidSession(token: string | undefined, password: string | nul
 }
 
 // Freno a quien prueba contraseñas: pasados MAX_FAILURES fallos en la ventana, el login
-// se traba un rato para TODOS (se guarda en la base: vale aunque Vercel corra varias copias).
-// Contra: alguien podría trabarle el login al dueño un rato; para una demo es aceptable.
+// se traba un rato para ESA IP (se guarda en la base: vale aunque Vercel corra varias copias).
+// Por IP y no global: así un desconocido no le puede trabar el panel al dueño.
 export const MAX_FAILURES = 10;
 export const LOCK_MINUTES = 15;
 
-export async function loginLocked(now = Date.now()): Promise<boolean> {
-  const recent = await db.select({ id: loginFailures.id }).from(loginFailures).where(gt(loginFailures.at, now - LOCK_MINUTES * 60_000));
+// La IP no se guarda: solo un hash (alcanza para comparar, y no es un dato personal a la vista).
+export function ipHash(ip: string): string {
+  return createHash("sha256").update(`panel-login:${ip}`).digest("hex").slice(0, 32);
+}
+
+// En Vercel, la IP real del visitante viene primera en x-forwarded-for (la pone Vercel).
+export function clientIp(headers: Headers): string {
+  return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip") || "desconocida";
+}
+
+export async function loginLocked(ip: string, now = Date.now()): Promise<boolean> {
+  const recent = await db
+    .select({ id: loginFailures.id })
+    .from(loginFailures)
+    .where(and(eq(loginFailures.ipHash, ipHash(ip)), gt(loginFailures.at, now - LOCK_MINUTES * 60_000)));
   return recent.length >= MAX_FAILURES;
 }
 
-export async function recordLoginFailure(now = Date.now()): Promise<void> {
-  await db.insert(loginFailures).values({ at: now });
+export async function recordLoginFailure(ip: string, now = Date.now()): Promise<void> {
+  await db.insert(loginFailures).values({ at: now, ipHash: ipHash(ip) });
   await db.delete(loginFailures).where(lt(loginFailures.at, now - 24 * 3_600_000)); // no acumula basura
 }

@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { handleIncoming } from "@/lib/bot";
-import { ackButton, clearButtons, isFromTelegram, parseUpdate, sendMessage } from "@/lib/telegram";
+import { ackButton, clearButtons, isFromTelegram, parseUpdate, sendMessage, sendTyping } from "@/lib/telegram";
 
 // Telegram llama acá con cada mensaje nuevo (webhook).
 // Se le contesta "recibido" enseguida y el mensaje se procesa después (after):
@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     after(async () => {
       if (msg.action) await ackButton(body);
       try {
-        await handleIncoming(msg, sendMessage);
+        await handleIncoming(msg, sendMessage, { typing: sendTyping });
         if (msg.action) await clearButtons(body);
       } catch (error) {
         console.error("Error procesando mensaje", msg.id, error);

@@ -6,7 +6,7 @@ import { business, systemPrompt } from "./business.ts";
 import { createGemini } from "./gemini.ts";
 import { answerProposal } from "./proposals.ts";
 import { answerButton } from "./reminders.ts";
-import { formatUy, type Booking } from "./schedule.ts";
+import { formatUy, upcomingFor, type Booking } from "./schedule.ts";
 import { bookingTools, type Effects } from "./tools.ts";
 
 // El corazón del bot, sin saber de qué canal viene el mensaje ni qué IA responde.
@@ -71,6 +71,29 @@ function welcome(name: string | null): string {
   return `¡Hola${name ? ` ${name}` : ""}! 👋 Soy el asistente de ${business.name}. Te cuento precios y horarios, y te reservo un turno. ¿En qué te ayudo?`;
 }
 
+// Atajos del saludo: el cliente arranca sin tener que escribir.
+export const MENU: Button[] = [
+  { text: "📅 Sacar turno", action: "menu:turno" },
+  { text: "💈 Precios y horarios", action: "menu:info" },
+  { text: "🔎 Mi turno", action: "menu:mine" },
+];
+const MENU_BOOK_TEXT = "Quiero sacar un turno"; // "Sacar turno" sigue como si lo hubiera escrito
+
+export function infoText(): string {
+  const services = business.services.map((s) => `• ${s.name}: $U ${s.price} (${s.minutes} min)`).join("\n");
+  return `💈 ${business.name}\n${services}\n\n🕐 Abrimos ${business.hours}.\n📍 ${business.address}\n💳 Pagás con ${business.payment}.\n\n¿Te reservo un turno?`;
+}
+
+// Atajos que se contestan sin IA (datos fijos o de la base).
+async function answerMenu(chatId: string, action: string, now: number): Promise<{ label: string; reply: string; effects: Effects }> {
+  if (action === "menu:info") return { label: "💈 Precios y horarios", reply: infoText(), effects: {} };
+  const [next] = await upcomingFor(chatId, now);
+  const reply = next
+    ? `Tenés turno de ${next.service} el ${when(next)}, a nombre de ${next.customerName}. Si querés cancelarlo, decime.`
+    : "No tenés turnos reservados. ¿Te busco uno?";
+  return { label: "🔎 Mi turno", reply, effects: {} };
+}
+
 const when = (b: Booking) => `${formatUy(b.startsAt).long} a las ${formatUy(b.startsAt).time}`;
 
 // Aviso al dueño (su chat va en OWNER_CHAT_ID). Si falla, el cliente igual tiene su turno.
@@ -91,7 +114,8 @@ export async function handleIncoming(
     ai = geminiFromEnv,
     now = Date.now(),
     ownerChatId = process.env.OWNER_CHAT_ID,
-  }: { ai?: () => Ai; now?: number; ownerChatId?: string } = {},
+    typing,
+  }: { ai?: () => Ai; now?: number; ownerChatId?: string; typing?: (chatId: string) => Promise<void> } = {},
 ): Promise<"replied" | "duplicate"> {
   // Si el mensaje ya se procesó (Telegram lo reenvió), no se contesta de nuevo.
   const fresh = await db
@@ -101,9 +125,12 @@ export async function handleIncoming(
     .returning();
   if (fresh.length === 0) return "duplicate";
 
-  // Tocó un botón (Confirmo / Cancelar del recordatorio): se resuelve sin IA.
+  // "📅 Sacar turno" sigue como si lo hubiera escrito (lo atiende la IA).
+  if (msg.action === "menu:turno") msg = { ...msg, action: undefined, text: MENU_BOOK_TEXT };
+
+  // Tocó un botón (recordatorio, propuesta o atajo del saludo): se resuelve sin IA.
   if (msg.action) {
-    const answer = /^(book|change):/.test(msg.action) ? answerProposal : answerButton;
+    const answer = /^(book|change):/.test(msg.action) ? answerProposal : msg.action.startsWith("menu:") ? answerMenu : answerButton;
     const { label, reply, effects } = await answer(msg.chatId, msg.action, now);
     // El turno ya cambió en la base: al dueño se le avisa aunque falle la respuesta al cliente.
     try {
@@ -138,6 +165,8 @@ export async function handleIncoming(
       return "replied"; // no se guarda ni se llama a la IA
     }
     await db.insert(messages).values({ chatId: msg.chatId, role: "user", text: msg.text, createdAt: now });
+    // "Escribiendo…" mientras piensa la IA (si falla, no importa).
+    typing?.(msg.chatId).catch(() => {});
     try {
       reply = await ai()(systemPrompt(now), await recentHistory(msg.chatId), bookingTools(msg.chatId, effects, now));
     } catch (error) {
@@ -153,7 +182,7 @@ export async function handleIncoming(
 
   // Si la IA armó una propuesta, el cliente ve el resumen escrito por el código
   // (no el texto de la IA) con los botones para confirmar.
-  const buttons = effects.proposal?.buttons;
+  const buttons = effects.proposal?.buttons ?? (msg.text.trim() === "/start" ? MENU : undefined);
   if (effects.proposal) reply = (effects.cancelled ? `Listo, cancelé tu turno de ${effects.cancelled.service} del ${when(effects.cancelled)}.\n\n` : "") + effects.proposal.text;
   await send(msg.chatId, reply, buttons);
   await db.insert(messages).values({ chatId: msg.chatId, role: "bot", text: reply, createdAt: Date.now() });

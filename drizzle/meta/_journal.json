@@ -43,6 +43,13 @@
       "when": 1796759449040,
       "tag": "0005_login_failures",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796761366342,
+      "tag": "0006_login_failures_ip",
+      "breakpoints": true
     }
   ]
 }

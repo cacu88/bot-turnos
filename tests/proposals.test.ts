@@ -79,11 +79,11 @@ describe("botones de la propuesta", () => {
     assert.equal((await active()).length, 0);
   });
 
-  test("si otro ocupó el horario mientras lo pensaba: avisa y ofrece otro", async () => {
+  test("si otro ocupó el horario mientras lo pensaba: ofrece los 3 más cercanos ese día", async () => {
     const id = await proposalId("telegram:1");
     await book("telegram:rápido", sat11, NOW);
     const r = await answerProposal("telegram:1", `book:${id}`, NOW + 60_000);
-    assert.match(r.reply, /ya no está disponible/);
+    assert.equal(r.reply, "Uy, las 11:00 se ocupó recién 😕 Ese día quedan libres: 10:00, 10:30, 11:30. ¿Te sirve alguno?");
     assert.equal(r.effects.booked, undefined);
   });
 

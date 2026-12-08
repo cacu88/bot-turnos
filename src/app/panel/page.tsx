@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { addDays, blockedDay, dayAgenda, isValidDate, upcomingBlockedDays, weekSummary } from "@/lib/agenda";
+import { addDays, blockedDay, dayAgenda, dayStats, isValidDate, upcomingBlockedDays, weekSummary } from "@/lib/agenda";
 import { business } from "@/lib/business";
 import { formatUy, uyTime } from "@/lib/schedule";
 import { cancelAppointment, logout, unblockDayAction } from "./actions";
@@ -50,6 +50,7 @@ const NOTICES: Record<string, { text: string; ok: boolean }> = {
 async function Panel({ searchParams }: { searchParams: PageProps<"/panel">["searchParams"] }) {
   const { now, today, day, agenda, week, blocked, blockedToday, notice } = await loadPanel(searchParams);
   const dayLabel = formatUy(uyTime(day, "12:00")!).long;
+  const stats = dayStats(agenda);
 
   return (
     <>
@@ -65,6 +66,23 @@ async function Panel({ searchParams }: { searchParams: PageProps<"/panel">["sear
             →
           </Link>
         </div>
+        {day !== today && (
+          <Link href="/panel" className="self-center rounded-full border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
+            Volver a hoy
+          </Link>
+        )}
+        <dl className="grid grid-cols-3 gap-2 text-center">
+          {[
+            ["Turnos", String(stats.total)],
+            ["Confirmados", `${stats.confirmed}/${stats.total}`],
+            ["Facturación estimada", `$U ${stats.revenue.toLocaleString("es-UY")}`],
+          ].map(([label, value]) => (
+            <div key={label} className="flex flex-col-reverse rounded-xl bg-zinc-100 px-2 py-3 dark:bg-zinc-900">
+              <dt className="text-xs text-zinc-500">{label}</dt>
+              <dd className="text-xl font-semibold tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
         {notice && (
           <p
             role="status"
@@ -122,7 +140,7 @@ async function Panel({ searchParams }: { searchParams: PageProps<"/panel">["sear
                 <span className="first-letter:uppercase">{d.label}</span>
                 <span className="text-zinc-500">
                   {d.blocked && "🚫 "}
-                  {`${d.count} turno${d.count === 1 ? "" : "s"}`}
+                  {d.closed && d.count === 0 ? "Cerrado" : `${d.count} turno${d.count === 1 ? "" : "s"}`}
                 </span>
               </Link>
             </li>
