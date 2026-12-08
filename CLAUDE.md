@@ -1,0 +1,17 @@
+# Bot de turnos (portfolio)
+
+Bot de Telegram para un negocio chico (turnos). Pieza de portfolio freelance. Ver README.md.
+
+- Explicá en español y simple. Código y mensajes de commit en inglés.
+- Sin librerías innecesarias: Telegram y la IA van con `fetch`. Pedí aprobación antes de instalar paquetes.
+- El núcleo (`src/lib/bot.ts`) no depende del canal ni del proveedor de IA: Telegram/WhatsApp y Gemini/Claude son adaptadores.
+- Todo gratis: Vercel + Turso gratis, IA con Gemini nivel gratis (se satura con 503: responder "probá en un minuto", no reintentar en bucle). En el nivel gratis Google puede usar los datos: solo datos de demo.
+- Cada mensaje se procesa una sola vez (`processed_updates`). El webhook responde enseguida y procesa con `after()`.
+- Pruebas: `npm test` (node:test, base temporal). Bot local: `npm run bot:local`.
+
+## Etapas
+1. ✅ Esqueleto: el bot repite lo que le escriben.
+2. IA (Gemini) con memoria de la conversación.
+3. Turnos: horarios libres y reservas (herramientas de la IA), aviso al dueño por mensaje.
+4. Publicación en Vercel + Turso con webhook.
+5. Panel web del dueño; WhatsApp.
