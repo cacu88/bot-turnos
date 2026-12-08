@@ -1,4 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { gt, lt } from "drizzle-orm";
+import { db } from "../db/index.ts";
+import { loginFailures } from "../db/schema.ts";
 
 // Login del panel del dueño: una sola contraseña (PANEL_PASSWORD en Vercel).
 // Al entrar se guarda una cookie FIRMADA con la fecha de vencimiento: nadie puede
@@ -35,4 +38,20 @@ export function isValidSession(token: string | undefined, password: string | nul
   const expires = Number(match[1]);
   if (expires <= now) return false;
   return timingSafeEqual(Buffer.from(match[2], "hex"), Buffer.from(signature(expires, password), "hex"));
+}
+
+// Freno a quien prueba contraseñas: pasados MAX_FAILURES fallos en la ventana, el login
+// se traba un rato para TODOS (se guarda en la base: vale aunque Vercel corra varias copias).
+// Contra: alguien podría trabarle el login al dueño un rato; para una demo es aceptable.
+export const MAX_FAILURES = 10;
+export const LOCK_MINUTES = 15;
+
+export async function loginLocked(now = Date.now()): Promise<boolean> {
+  const recent = await db.select({ id: loginFailures.id }).from(loginFailures).where(gt(loginFailures.at, now - LOCK_MINUTES * 60_000));
+  return recent.length >= MAX_FAILURES;
+}
+
+export async function recordLoginFailure(now = Date.now()): Promise<void> {
+  await db.insert(loginFailures).values({ at: now });
+  await db.delete(loginFailures).where(lt(loginFailures.at, now - 24 * 3_600_000)); // no acumula basura
 }

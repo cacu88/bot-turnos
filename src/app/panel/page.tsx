@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { addDays, dayAgenda, isValidDate, upcomingBlockedDays, weekSummary } from "@/lib/agenda";
+import { addDays, blockedDay, dayAgenda, isValidDate, upcomingBlockedDays, weekSummary } from "@/lib/agenda";
 import { business } from "@/lib/business";
 import { formatUy, uyTime } from "@/lib/schedule";
-import { logout, unblockDayAction } from "./actions";
-import { BlockDayForm, CancelForm } from "./client";
+import { cancelAppointment, logout, unblockDayAction } from "./actions";
+import { BlockDayForm, ConfirmButton } from "./client";
 import { requireOwner } from "./session";
 
 export const metadata: Metadata = { title: "Panel del dueño", robots: { index: false } };
@@ -35,13 +35,20 @@ async function loadPanel(searchParams: PageProps<"/panel">["searchParams"]) {
   const today = formatUy(now).date;
   const requested = (await searchParams).dia;
   const day = typeof requested === "string" && isValidDate(requested) ? requested : today;
-  const [agenda, week, blocked] = await Promise.all([dayAgenda(day), weekSummary(today), upcomingBlockedDays(today)]);
-  return { now, today, day, agenda, week, blocked };
+  const [agenda, week, blocked, blockedToday] = await Promise.all([dayAgenda(day), weekSummary(today), upcomingBlockedDays(today), blockedDay(day)]);
+  const code = (await searchParams).aviso;
+  return { now, today, day, agenda, week, blocked, blockedToday, notice: typeof code === "string" ? NOTICES[code] : undefined };
 }
 
+// Resultado de cancelar (viene como código en la URL: no se muestra texto que venga de afuera).
+const NOTICES: Record<string, { text: string; ok: boolean }> = {
+  cancelado: { text: "Turno cancelado. Se le avisó al cliente por Telegram.", ok: true },
+  "sin-aviso": { text: "Turno cancelado, pero no se le pudo avisar al cliente por Telegram: avisale vos.", ok: false },
+  "no-cancelado": { text: "No se canceló: el turno ya estaba cancelado o ya empezó.", ok: false },
+};
+
 async function Panel({ searchParams }: { searchParams: PageProps<"/panel">["searchParams"] }) {
-  const { now, today, day, agenda, week, blocked } = await loadPanel(searchParams);
-  const blockedToday = blocked.find((b) => b.date === day);
+  const { now, today, day, agenda, week, blocked, blockedToday, notice } = await loadPanel(searchParams);
   const dayLabel = formatUy(uyTime(day, "12:00")!).long;
 
   return (
@@ -58,6 +65,14 @@ async function Panel({ searchParams }: { searchParams: PageProps<"/panel">["sear
             →
           </Link>
         </div>
+        {notice && (
+          <p
+            role="status"
+            className={`rounded-lg px-3 py-2 text-sm ${notice.ok ? "bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200" : "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200"}`}
+          >
+            {notice.text}
+          </p>
+        )}
         {blockedToday && (
           <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
             🚫 Día bloqueado{blockedToday.reason ? `: ${blockedToday.reason}` : ""}.
@@ -77,7 +92,18 @@ async function Panel({ searchParams }: { searchParams: PageProps<"/panel">["sear
                     {a.service} · {a.confirmed ? "✅ confirmó" : "sin confirmar"}
                   </p>
                 </div>
-                {a.startsAt > now && <CancelForm id={a.id} label={`${a.customerName} a las ${a.time}`} />}
+                {a.startsAt > now && (
+                  <form action={cancelAppointment}>
+                    <input type="hidden" name="id" value={a.id} />
+                    <input type="hidden" name="day" value={day} />
+                    <ConfirmButton
+                      message={`¿Cancelar el turno de ${a.customerName} a las ${a.time}? Se le avisa por Telegram.`}
+                      className="rounded-lg px-3 py-1 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
+                    >
+                      Cancelar
+                    </ConfirmButton>
+                  </form>
+                )}
               </li>
             ))}
           </ul>
@@ -94,7 +120,10 @@ async function Panel({ searchParams }: { searchParams: PageProps<"/panel">["sear
                 className={`flex flex-col rounded-lg border px-3 py-2 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-900 ${d.date === day ? "border-zinc-900 dark:border-white" : "border-zinc-200 dark:border-zinc-800"}`}
               >
                 <span className="first-letter:uppercase">{d.label}</span>
-                <span className="text-zinc-500">{d.blocked ? "🚫 bloqueado" : `${d.count} turno${d.count === 1 ? "" : "s"}`}</span>
+                <span className="text-zinc-500">
+                  {d.blocked && "🚫 "}
+                  {`${d.count} turno${d.count === 1 ? "" : "s"}`}
+                </span>
               </Link>
             </li>
           ))}

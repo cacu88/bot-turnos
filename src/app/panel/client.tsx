@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { blockDayAction, cancelAppointment } from "./actions";
+import { blockDayAction } from "./actions";
 
 // Botón que pide confirmación antes de mandar el formulario (ej: cancelar un turno).
 export function ConfirmButton({ message, children, className, disabled }: { message: string; children: React.ReactNode; className?: string; disabled?: boolean }) {
@@ -35,25 +35,7 @@ export function BlockDayForm({ minDate }: { minDate: string }) {
         Bloquear
       </button>
       {state?.error && <p className="w-full text-sm text-red-600">{state.error}</p>}
-    </form>
-  );
-}
-
-// Cancelar un turno: pide confirmación y muestra si se pudo avisar al cliente.
-export function CancelForm({ id, label }: { id: number; label: string }) {
-  const [state, action, pending] = useActionState(cancelAppointment, undefined);
-  if (state?.notice) return <p className="text-sm text-green-700 dark:text-green-400">{state.notice}</p>;
-  return (
-    <form action={action} className="flex flex-col items-end">
-      <input type="hidden" name="id" value={id} />
-      <ConfirmButton
-        message={`¿Cancelar el turno de ${label}? Se le avisa por Telegram.`}
-        className="rounded-lg px-3 py-1 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-950"
-        disabled={pending}
-      >
-        Cancelar
-      </ConfirmButton>
-      {state?.error && <p className="max-w-48 text-right text-xs text-red-600">{state.error}</p>}
+      {state?.notice && <p className="w-full text-sm text-zinc-600 dark:text-zinc-300">{state.notice}</p>}
     </form>
   );
 }

@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNull, lt } from "drizzle-orm";
+import { and, asc, eq, gt, gte, isNull, lt } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { appointments, blockedDays, messages } from "../db/schema.ts";
 import type { Send } from "./bot.ts";
@@ -41,28 +41,42 @@ export async function dayAgenda(date: string): Promise<AgendaItem[]> {
   }));
 }
 
-// Resumen de los próximos días: cuántos turnos hay y si está bloqueado.
+// Resumen de los próximos días: cuántos turnos hay y si está bloqueado (2 consultas en total).
 export async function weekSummary(fromDate: string, days = 7) {
-  const blocked = new Set((await db.select({ date: blockedDays.date }).from(blockedDays)).map((b) => b.date));
-  const out: { date: string; label: string; count: number; blocked: boolean }[] = [];
-  for (let i = 0; i < days; i++) {
-    const date = addDays(fromDate, i);
-    if (!date) break;
-    out.push({ date, label: formatUy(uyTime(date, "12:00")!).long, count: (await dayAgenda(date)).length, blocked: blocked.has(date) });
-  }
-  return out;
+  const dates = Array.from({ length: days }, (_, i) => addDays(fromDate, i)).filter((d): d is string => d !== null);
+  if (dates.length === 0) return [];
+  const from = uyTime(dates[0], "00:00")!;
+  const [rows, blocked] = await Promise.all([
+    db
+      .select({ startsAt: appointments.startsAt })
+      .from(appointments)
+      .where(and(isNull(appointments.cancelledAt), gte(appointments.startsAt, from), lt(appointments.startsAt, from + days * DAY))),
+    db.select({ date: blockedDays.date }).from(blockedDays).where(and(gte(blockedDays.date, dates[0]), lt(blockedDays.date, addDays(dates[0], days)!))),
+  ]);
+  const blockedSet = new Set(blocked.map((b) => b.date));
+  return dates.map((date) => ({
+    date,
+    label: formatUy(uyTime(date, "12:00")!).long,
+    count: rows.filter((r) => formatUy(r.startsAt).date === date).length,
+    blocked: blockedSet.has(date),
+  }));
+}
+
+export async function blockedDay(date: string) {
+  const [row] = await db.select().from(blockedDays).where(eq(blockedDays.date, date));
+  return row ?? null;
 }
 
 // El dueño cancela un turno: se libera el horario y se le avisa al cliente.
 // Si el aviso falla (ej: el cliente bloqueó el bot), el turno igual queda cancelado.
+// Solo turnos que todavía no empezaron (el servidor lo controla, no solo la pantalla).
 export async function cancelByOwner(id: number, send: Send, now = Date.now()): Promise<{ ok: boolean; notified: boolean }> {
   const [a] = await db
     .update(appointments)
     .set({ cancelledAt: now })
-    .where(and(eq(appointments.id, id), isNull(appointments.cancelledAt)))
+    .where(and(eq(appointments.id, id), isNull(appointments.cancelledAt), gt(appointments.startsAt, now)))
     .returning();
   if (!a) return { ok: false, notified: false };
-  if (a.startsAt <= now) return { ok: true, notified: false }; // ya pasó: no tiene sentido avisar
   const { long, time } = formatUy(a.startsAt);
   const text = `Hola ${a.customerName}, te aviso que tuvimos que cancelar tu turno de ${a.service} del ${long} a las ${time} 🙏 Perdón por las molestias. Si querés, escribime y te busco otro horario.`;
   try {
@@ -79,14 +93,15 @@ export async function cancelByOwner(id: number, send: Send, now = Date.now()): P
   return { ok: true, notified: true };
 }
 
-export async function blockDay(date: string, reason: string, now = Date.now()): Promise<{ ok: boolean; error?: string }> {
+// Devuelve cuántos turnos ya había ese día (el bloqueo no los cancela: lo decide el dueño).
+export async function blockDay(date: string, reason: string, now = Date.now()): Promise<{ ok: boolean; error?: string; existing?: number }> {
   if (!isValidDate(date)) return { ok: false, error: "Fecha inválida" };
   if (uyTime(date, "23:59")! < now) return { ok: false, error: "Esa fecha ya pasó" };
   await db
     .insert(blockedDays)
     .values({ date, reason: reason.trim().slice(0, 80) || null, createdAt: now })
     .onConflictDoUpdate({ target: blockedDays.date, set: { reason: reason.trim().slice(0, 80) || null } });
-  return { ok: true };
+  return { ok: true, existing: (await dayAgenda(date)).length };
 }
 
 export async function unblockDay(date: string): Promise<void> {

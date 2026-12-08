@@ -67,3 +67,9 @@ export const blockedDays = sqliteTable("blocked_days", {
   reason: text("reason"),
   createdAt: integer("created_at").notNull(),
 });
+
+// Intentos fallidos de entrar al panel (para trabar a quien prueba contraseñas en serie).
+export const loginFailures = sqliteTable("login_failures", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  at: integer("at").notNull(),
+});

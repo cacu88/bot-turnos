@@ -8,7 +8,7 @@ process.env.DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), "panel-")), "
 
 const { migrate } = await import("drizzle-orm/libsql/migrator");
 const { db } = await import("../src/db/index.ts");
-const { appointments, blockedDays, messages } = await import("../src/db/schema.ts");
+const { appointments, blockedDays, loginFailures, messages } = await import("../src/db/schema.ts");
 const { freeSlots, uyTime } = await import("../src/lib/schedule.ts");
 const agenda = await import("../src/lib/agenda.ts");
 const auth = await import("../src/lib/panel-auth.ts");
@@ -76,6 +76,24 @@ describe("login del panel", () => {
   });
 });
 
+describe("freno a quien prueba contraseñas", () => {
+  test("pasados 10 fallos en 15 minutos se traba, y se destraba solo", async () => {
+    await db.delete(loginFailures);
+    for (let i = 0; i < auth.MAX_FAILURES - 1; i++) await auth.recordLoginFailure(NOW + i);
+    assert.equal(await auth.loginLocked(NOW + 100), false);
+    await auth.recordLoginFailure(NOW + 100);
+    assert.equal(await auth.loginLocked(NOW + 200), true);
+    assert.equal(await auth.loginLocked(NOW + auth.LOCK_MINUTES * 60_000 + 200), false);
+  });
+
+  test("los fallos viejos se borran (no acumula basura)", async () => {
+    await db.delete(loginFailures);
+    await auth.recordLoginFailure(NOW - 2 * DAY);
+    await auth.recordLoginFailure(NOW);
+    assert.equal((await db.select().from(loginFailures)).length, 1);
+  });
+});
+
 describe("agenda del dueño", () => {
   test("turnos activos del día, en orden, con estado de confirmación", async () => {
     await appointment("telegram:1", "2026-12-12", "15:00");
@@ -101,6 +119,7 @@ describe("agenda del dueño", () => {
     assert.equal(agenda.addDays("2026-03-01", -1), "2026-02-28");
     assert.equal(agenda.isValidDate("2026-02-30"), false);
     assert.equal(agenda.isValidDate("2026-12-10"), true);
+    assert.equal(agenda.isValidDate("2026-02-29"), false); // 2026 no es bisiesto
   });
 });
 
@@ -133,21 +152,36 @@ describe("el dueño cancela un turno", () => {
     assert.deepEqual(await agenda.dayAgenda("2026-12-12"), []);
   });
 
-  test("un turno que ya pasó se cancela sin avisar", async () => {
+  test("un turno que ya empezó no se cancela (lo controla el servidor, no la pantalla)", async () => {
     const a = await appointment("telegram:53", "2026-12-10", "08:00");
-    assert.deepEqual(await agenda.cancelByOwner(a.id, send, NOW), { ok: true, notified: false });
+    assert.deepEqual(await agenda.cancelByOwner(a.id, send, NOW), { ok: false, notified: false });
     assert.equal(sent.length, 0);
+    assert.equal((await agenda.dayAgenda("2026-12-10")).length, 1);
   });
 });
 
 describe("días bloqueados", () => {
   test("el bot no ofrece horarios un día bloqueado, y vuelve al desbloquearlo", async () => {
-    assert.deepEqual(await agenda.blockDay("2026-12-12", "Vacaciones", NOW), { ok: true });
+    assert.deepEqual(await agenda.blockDay("2026-12-12", "Vacaciones", NOW), { ok: true, existing: 0 });
     const blocked = await freeSlots("2026-12-12", "Corte de pelo", NOW);
     assert.equal((blocked as unknown as { closed: boolean }).closed, true);
     assert.equal((blocked as unknown as { motivo: string }).motivo, "Vacaciones");
     await agenda.unblockDay("2026-12-12");
     assert.equal(((await freeSlots("2026-12-12", "Corte de pelo", NOW)) as unknown as { free: string[] }).free.length > 0, true);
+  });
+
+  test("bloquear un día con turnos avisa cuántos hay (y no los cancela)", async () => {
+    await appointment("telegram:1", "2026-12-12", "10:00");
+    await appointment("telegram:2", "2026-12-12", "11:00");
+    assert.deepEqual(await agenda.blockDay("2026-12-12", "", NOW), { ok: true, existing: 2 });
+    const card = (await agenda.weekSummary("2026-12-10")).find((d) => d.date === "2026-12-12");
+    assert.deepEqual([card?.blocked, card?.count], [true, 2]);
+  });
+
+  test("un día pasado bloqueado se sigue viendo como bloqueado", async () => {
+    await agenda.blockDay("2026-12-11", "Feriado", NOW);
+    assert.equal((await agenda.blockedDay("2026-12-11"))?.reason, "Feriado");
+    assert.equal(await agenda.blockedDay("2026-12-13"), null);
   });
 
   test("bloquear de nuevo el mismo día actualiza el motivo", async () => {

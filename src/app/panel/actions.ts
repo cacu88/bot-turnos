@@ -3,18 +3,20 @@
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { blockDay, cancelByOwner, unblockDay } from "@/lib/agenda";
-import { createSession, panelPassword, passwordMatches, SESSION_COOKIE, SESSION_DAYS } from "@/lib/panel-auth";
+import { blockDay, cancelByOwner, isValidDate, unblockDay } from "@/lib/agenda";
+import { createSession, LOCK_MINUTES, loginLocked, panelPassword, passwordMatches, recordLoginFailure, SESSION_COOKIE, SESSION_DAYS } from "@/lib/panel-auth";
 import { sendMessage } from "@/lib/telegram";
 import { requireOwner } from "./session";
 
-export type FormState = { error?: string } | undefined;
+export type FormState = { error?: string; notice?: string } | undefined;
 
 export async function login(_prev: FormState, formData: FormData): Promise<FormState> {
   const password = panelPassword();
   if (!password) return { error: "El panel está apagado: falta PANEL_PASSWORD (mínimo 12 caracteres)." };
+  if (await loginLocked()) return { error: `Demasiados intentos fallidos. Probá de nuevo en ${LOCK_MINUTES} minutos.` };
   if (!passwordMatches(String(formData.get("password") ?? ""), password)) {
-    await new Promise((r) => setTimeout(r, 1000)); // frena a quien prueba contraseñas en serie
+    await recordLoginFailure();
+    await new Promise((r) => setTimeout(r, 1000)); // además, cada intento fallido tarda
     return { error: "Contraseña incorrecta." };
   }
   (await cookies()).set(SESSION_COOKIE, createSession(password), {
@@ -32,16 +34,15 @@ export async function logout(): Promise<void> {
   redirect("/panel/login");
 }
 
-export type CancelState = { notice?: string; error?: string } | undefined;
-
-export async function cancelAppointment(_prev: CancelState, formData: FormData): Promise<CancelState> {
+// Después de cancelar se vuelve al mismo día con un código (no texto libre en la URL):
+// así el resultado se ve aunque el turno ya no esté en la lista.
+export async function cancelAppointment(formData: FormData): Promise<void> {
   await requireOwner();
   const id = Number(formData.get("id"));
-  if (!Number.isInteger(id) || id <= 0) return { error: "Turno inválido." };
-  const result = await cancelByOwner(id, sendMessage);
-  refresh();
-  if (!result.ok) return { error: "Ese turno ya estaba cancelado." };
-  return result.notified ? { notice: "Cancelado. Se le avisó al cliente." } : { error: "Cancelado, pero no se le pudo avisar al cliente: avisale vos." };
+  const day = String(formData.get("day") ?? "");
+  const result = Number.isInteger(id) && id > 0 ? await cancelByOwner(id, sendMessage) : { ok: false, notified: false };
+  const code = !result.ok ? "no-cancelado" : result.notified ? "cancelado" : "sin-aviso";
+  redirect(`/panel?${new URLSearchParams({ ...(isValidDate(day) && { dia: day }), aviso: code })}`);
 }
 
 export async function blockDayAction(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -49,6 +50,8 @@ export async function blockDayAction(_prev: FormState, formData: FormData): Prom
   const result = await blockDay(String(formData.get("date") ?? ""), String(formData.get("reason") ?? ""));
   if (!result.ok) return { error: result.error };
   refresh();
+  if (result.existing) return { notice: `Bloqueado. Ojo: ese día ya hay ${result.existing} turno${result.existing === 1 ? "" : "s"} reservado${result.existing === 1 ? "" : "s"}: cancelalos si no vas a atender.` };
+  return { notice: "Bloqueado." };
 }
 
 export async function unblockDayAction(formData: FormData): Promise<void> {
