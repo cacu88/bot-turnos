@@ -22,6 +22,7 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 - **Gemini** through function calling: the AI decides *when* to check availability or propose a booking, but the code decides *whether* it's valid. Every booking is checked against opening hours, notice time and double-booking, and is only saved when the customer taps the confirm button on a summary written by the code, not by the AI. The AI is never trusted blindly.
 - **Channel-agnostic core** (`src/lib/bot.ts`): Telegram is an adapter. WhatsApp would be another adapter, and the same goes for swapping Gemini for another AI provider.
 - **Reliable webhook**: it acknowledges Telegram right away and processes the message afterwards. Every message is handled exactly once, even if Telegram retries.
+- **Abuse protection**: each chat can send up to 10 messages per minute and 100 per day. Past that, the bot replies with a fixed message and the AI is not called, so one user can't burn the AI quota for everyone.
 - **Graceful degradation**: if the AI model is overloaded, it falls back to a lighter model, and if that fails too, it asks the customer to try again in a minute.
 - No SDKs: Telegram and Gemini are called with plain `fetch`. Automated tests use `node:test`.
 

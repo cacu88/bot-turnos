@@ -10,7 +10,7 @@ process.env.DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), "bot-")), "te
 const { migrate } = await import("drizzle-orm/libsql/migrator");
 const { db } = await import("../src/db/index.ts");
 const { messages } = await import("../src/db/schema.ts");
-const { BUSY_REPLY, handleIncoming } = await import("../src/lib/bot.ts");
+const { BUSY_REPLY, DAILY_LIMIT_REPLY, LIMITS, TOO_FAST_REPLY, handleIncoming } = await import("../src/lib/bot.ts");
 const { AiUnavailable } = await import("../src/lib/ai.ts");
 const { isFromTelegram, parseUpdate } = await import("../src/lib/telegram.ts");
 type Turn = import("../src/lib/ai.ts").Turn;
@@ -163,6 +163,58 @@ describe("turnos", () => {
     sent.length = 0;
     await handleIncoming(tg(402, 8, "/id"), send, deps);
     assert.equal(sent[0].text, "Tu identificador de chat es: telegram:8");
+  });
+});
+
+describe("límite de mensajes por chat", () => {
+  const NOW = Date.parse("2026-12-10T12:00:00-03:00");
+  // Carga mensajes del cliente directo en la base, `ago` milisegundos antes de NOW.
+  const history = async (chatId: string, count: number, ago: number) => {
+    for (let i = 0; i < count; i++) await db.insert(messages).values({ chatId, role: "user", text: `m${i}`, createdAt: NOW - ago - i });
+  };
+  let aiCalls = 0;
+  const countingAi = () => async () => (aiCalls++, "ok");
+  const userRows = async (chatId: string) => (await db.select().from(messages)).filter((m) => m.chatId === chatId && m.role === "user").length;
+
+  test("más de 10 en un minuto: pide esperar, sin IA y sin guardar", async () => {
+    await history("telegram:70", LIMITS.perMinute, 1_000);
+    sent.length = 0;
+    aiCalls = 0;
+    await handleIncoming(tg(700, 70, "hola?"), send, { ai: countingAi, now: NOW });
+    assert.equal(sent[0].text, TOO_FAST_REPLY);
+    assert.equal(aiCalls, 0);
+    assert.equal(await userRows("telegram:70"), LIMITS.perMinute);
+  });
+
+  test("pasado el minuto, vuelve a contestar", async () => {
+    sent.length = 0;
+    aiCalls = 0;
+    await handleIncoming(tg(701, 70, "ahora sí"), send, { ai: countingAi, now: NOW + 61_000 });
+    assert.equal(sent[0].text, "ok");
+    assert.equal(aiCalls, 1);
+  });
+
+  test("100 en el día: avisa que por hoy no, aunque vaya lento", async () => {
+    await history("telegram:71", LIMITS.perDay, 3_600_000);
+    sent.length = 0;
+    aiCalls = 0;
+    await handleIncoming(tg(702, 71, "otra"), send, { ai: countingAi, now: NOW });
+    assert.equal(sent[0].text, DAILY_LIMIT_REPLY);
+    assert.equal(aiCalls, 0);
+  });
+
+  test("los de ayer no cuentan, y otro chat no se ve afectado", async () => {
+    await history("telegram:72", LIMITS.perDay, 25 * 3_600_000);
+    sent.length = 0;
+    await handleIncoming(tg(703, 72, "hola"), send, { ai: countingAi, now: NOW });
+    await handleIncoming(tg(704, 73, "hola"), send, { ai: countingAi, now: NOW });
+    assert.deepEqual(sent.map((m) => m.text), ["ok", "ok"]);
+  });
+
+  test("/start sigue andando aunque esté en el límite (no gasta IA)", async () => {
+    sent.length = 0;
+    await handleIncoming(tg(705, 71, "/start"), send, { ai: countingAi, now: NOW });
+    assert.match(sent[0].text, /Soy el asistente/);
   });
 });
 

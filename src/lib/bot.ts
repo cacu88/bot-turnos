@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { messages, processedUpdates } from "../db/schema.ts";
 import { AiUnavailable, type Ai, type Turn } from "./ai.ts";
@@ -25,6 +25,25 @@ export type Send = (chatId: string, text: string, buttons?: Button[]) => Promise
 
 const MEMORY = 10; // cuántos mensajes de la conversación ve la IA
 export const BUSY_REPLY = "Uy, estoy con mucha demanda en este momento 🙏 ¿Me escribís de nuevo en un minuto?";
+
+// Límite de mensajes por chat: protege el cupo gratis de la IA de alguien que
+// escribe sin parar (una persona o un programa). Pasado el límite no se llama a la IA.
+export const LIMITS = { perMinute: 10, perDay: 100 };
+export const TOO_FAST_REPLY = "Uy, vas muy rápido 😅 Esperá un minuto y seguimos.";
+export const DAILY_LIMIT_REPLY = `Por hoy llegamos al límite de mensajes 🙏 Si necesitás algo urgente, pasá por el local (${business.address}). ¡Mañana seguimos!`;
+
+// Cuántos mensajes mandó el cliente en el último minuto y en las últimas 24 horas.
+// Solo cuentan los que llegaron a la IA (los rechazados no se guardan).
+async function recentCounts(chatId: string, now: number) {
+  const [row] = await db
+    .select({
+      minute: sql<number>`coalesce(sum(case when ${messages.createdAt} > ${now - 60_000} then 1 else 0 end), 0)`,
+      day: sql<number>`count(*)`,
+    })
+    .from(messages)
+    .where(and(eq(messages.chatId, chatId), eq(messages.role, "user"), gt(messages.createdAt, now - 24 * 3_600_000)));
+  return { minute: Number(row.minute), day: Number(row.day) };
+}
 
 // La IA por defecto: Gemini con la clave de .env.local (se arma la primera vez que se usa).
 let defaultAi: Ai | null = null;
@@ -113,6 +132,11 @@ export async function handleIncoming(
   if (msg.text.trim() === "/start") {
     reply = welcome(msg.name);
   } else {
+    const counts = await recentCounts(msg.chatId, now);
+    if (counts.day >= LIMITS.perDay || counts.minute >= LIMITS.perMinute) {
+      await send(msg.chatId, counts.day >= LIMITS.perDay ? DAILY_LIMIT_REPLY : TOO_FAST_REPLY);
+      return "replied"; // no se guarda ni se llama a la IA
+    }
     await db.insert(messages).values({ chatId: msg.chatId, role: "user", text: msg.text, createdAt: now });
     try {
       reply = await ai()(systemPrompt(now), await recentHistory(msg.chatId), bookingTools(msg.chatId, effects, now));
