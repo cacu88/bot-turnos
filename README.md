@@ -54,7 +54,7 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 
 To try the reminders right away: book an appointment for tomorrow, then run `npm run reminders:local -- --now`.
 
-Tests: `npm test`.
+Tests: `npm test` (logic, with a throwaway database) and `npm run test:e2e` (owner panel in a mobile browser with Playwright: login, cancel with confirmation dialog, block days, logout; own database, Telegram off).
 
 ## Deploy
 

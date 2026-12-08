@@ -45,3 +45,8 @@ local.db*
 
 # el ejemplo sí se sube
 !.env.example
+
+# pruebas de pantalla
+/e2e/.tmp
+/test-results
+/playwright-report

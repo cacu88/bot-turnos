@@ -7,7 +7,7 @@ Bot de Telegram para un negocio chico (turnos). Pieza de portfolio freelance. Ve
 - El núcleo (`src/lib/bot.ts`) no depende del canal ni del proveedor de IA: Telegram/WhatsApp y Gemini/Claude son adaptadores.
 - Todo gratis: Vercel + Turso gratis, IA con Gemini nivel gratis (se satura con 503: responder "probá en un minuto", no reintentar en bucle). En el nivel gratis Google puede usar los datos: solo datos de demo.
 - Cada mensaje se procesa una sola vez (`processed_updates`). El webhook responde enseguida y procesa con `after()`.
-- Pruebas: `npm test` (node:test, base temporal). Bot local: `npm run bot:local`.
+- Pruebas: `npm test` (node:test, base temporal) y `npm run test:e2e` (Playwright 1.65.1, misma versión que la penca para reusar el Chromium; base propia en e2e/.tmp, Telegram apagado, celular Pixel 7). Bot local: `npm run bot:local`.
 
 ## Etapas
 1. ✅ Esqueleto: el bot repite lo que le escriben.
