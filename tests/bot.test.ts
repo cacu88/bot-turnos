@@ -10,8 +10,10 @@ process.env.DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), "bot-")), "te
 const { migrate } = await import("drizzle-orm/libsql/migrator");
 const { db } = await import("../src/db/index.ts");
 const { messages } = await import("../src/db/schema.ts");
-const { handleIncoming } = await import("../src/lib/bot.ts");
+const { BUSY_REPLY, handleIncoming } = await import("../src/lib/bot.ts");
+const { AiUnavailable } = await import("../src/lib/ai.ts");
 const { isFromTelegram, parseUpdate } = await import("../src/lib/telegram.ts");
+type Turn = import("../src/lib/ai.ts").Turn;
 
 // "Telegram de mentira": guarda lo que el bot mandaría.
 const sent: { chatId: string; text: string }[] = [];
@@ -19,14 +21,23 @@ const send = async (chatId: string, text: string) => {
   sent.push({ chatId, text });
 };
 
+// "IA de mentira": anota lo que recibió y responde algo fijo.
+const seen: Turn[][] = [];
+const fakeAi = () => async (_system: string, history: Turn[]) => {
+  seen.push(history);
+  return `respuesta ${seen.length}`;
+};
+const deps = { ai: fakeAi };
+const tg = (id: number, chat: number, text?: string) =>
+  parseUpdate({ update_id: id, message: { chat: { id: chat }, ...(text === undefined ? {} : { text }), from: { first_name: "Ana" } } })!;
+
 before(async () => {
   await migrate(db, { migrationsFolder: "drizzle" });
 });
 
 describe("mensajes de Telegram", () => {
   test("traduce un mensaje de texto", () => {
-    const msg = parseUpdate({ update_id: 7, message: { chat: { id: 42 }, text: "hola", from: { first_name: "Ana" } } });
-    assert.deepEqual(msg, { id: "telegram:7", chatId: "telegram:42", text: "hola", name: "Ana" });
+    assert.deepEqual(tg(7, 42, "hola"), { id: "telegram:7", chatId: "telegram:42", text: "hola", name: "Ana" });
   });
 
   test("ignora lo que no es un mensaje (ediciones, botones, basura)", () => {
@@ -39,32 +50,64 @@ describe("mensajes de Telegram", () => {
 describe("el bot", () => {
   test("contesta una sola vez aunque Telegram reenvíe el mensaje", async () => {
     sent.length = 0;
-    const msg = parseUpdate({ update_id: 100, message: { chat: { id: 1 }, text: "quiero un turno" } })!;
-    assert.equal(await handleIncoming(msg, send), "replied");
-    assert.equal(await handleIncoming(msg, send), "duplicate");
+    const msg = tg(100, 1, "quiero un turno");
+    assert.equal(await handleIncoming(msg, send, deps), "replied");
+    assert.equal(await handleIncoming(msg, send, deps), "duplicate");
     assert.equal(sent.length, 1);
     assert.equal(sent[0].chatId, "telegram:1");
   });
 
   test("dos copias al mismo tiempo: también una sola respuesta", async () => {
     sent.length = 0;
-    const msg = parseUpdate({ update_id: 101, message: { chat: { id: 1 }, text: "hola" } })!;
-    const results = await Promise.all([handleIncoming(msg, send), handleIncoming(msg, send)]);
+    const msg = tg(101, 1, "hola");
+    const results = await Promise.all([handleIncoming(msg, send, deps), handleIncoming(msg, send, deps)]);
     assert.deepEqual(results.sort(), ["duplicate", "replied"]);
     assert.equal(sent.length, 1);
   });
 
   test("foto o audio: avisa que solo entiende texto", async () => {
     sent.length = 0;
-    const msg = parseUpdate({ update_id: 102, message: { chat: { id: 2 } } })!;
-    await handleIncoming(msg, send);
+    await handleIncoming(tg(102, 2), send, deps);
     assert.match(sent[0].text, /solo entiendo mensajes de texto/);
   });
 
-  test("guarda la conversación (para que la IA la recuerde)", async () => {
+  test("/start: saludo fijo, sin usar la IA", async () => {
+    sent.length = 0;
+    const before = seen.length;
+    await handleIncoming(tg(103, 3, "/start"), send, deps);
+    assert.match(sent[0].text, /Hola Ana/);
+    assert.equal(seen.length, before);
+  });
+
+  test("la IA recibe la conversación, empezando por el cliente", async () => {
+    await handleIncoming(tg(104, 3, "¿cuánto sale el corte?"), send, deps);
+    await handleIncoming(tg(105, 3, "¿y con barba?"), send, deps);
+    // El saludo de /start quedó afuera: la charla empieza con el cliente.
+    assert.deepEqual(seen.at(-1), [
+      { role: "user", text: "¿cuánto sale el corte?" },
+      { role: "bot", text: `respuesta ${seen.length - 1}` },
+      { role: "user", text: "¿y con barba?" },
+    ]);
+  });
+
+  test("la IA ve como mucho los últimos 10 mensajes", async () => {
+    for (let i = 0; i < 8; i++) await handleIncoming(tg(200 + i, 4, `mensaje ${i}`), send, deps);
+    const last = seen.at(-1)!;
+    // Últimos 10 (bot, user, ..., user) menos el primero del bot: 9.
+    assert.equal(last.length, 9);
+    assert.deepEqual(last.at(-1), { role: "user", text: "mensaje 7" });
+    assert.equal(last[0].role, "user");
+  });
+
+  test("IA saturada: pide que escriban en un minuto y no lo guarda en la charla", async () => {
+    sent.length = 0;
+    const busy = () => async () => {
+      throw new AiUnavailable("503");
+    };
+    await handleIncoming(tg(300, 5, "hola"), send, { ai: busy });
+    assert.equal(sent[0].text, BUSY_REPLY);
     const rows = await db.select().from(messages);
-    const chat1 = rows.filter((r) => r.chatId === "telegram:1").map((r) => r.role);
-    assert.deepEqual(chat1, ["user", "bot", "user", "bot"]);
+    assert.deepEqual(rows.filter((r) => r.chatId === "telegram:5").map((r) => r.role), ["user"]);
   });
 });
 
