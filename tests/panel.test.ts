@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { before, beforeEach, describe, test } from "node:test";
+
+process.env.DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), "panel-")), "test.db")}`;
+
+const { migrate } = await import("drizzle-orm/libsql/migrator");
+const { db } = await import("../src/db/index.ts");
+const { appointments, blockedDays, messages } = await import("../src/db/schema.ts");
+const { freeSlots, uyTime } = await import("../src/lib/schedule.ts");
+const agenda = await import("../src/lib/agenda.ts");
+const auth = await import("../src/lib/panel-auth.ts");
+
+// "Ahora": jueves 10/12/2026, 09:00 de Uruguay.
+const NOW = uyTime("2026-12-10", "09:00")!;
+const DAY = 24 * 3_600_000;
+const PASSWORD = "una-clave-bien-larga";
+
+const sent: { chatId: string; text: string }[] = [];
+const send = async (chatId: string, text: string) => {
+  sent.push({ chatId, text });
+};
+
+async function appointment(chatId: string, date: string, time: string, extra: Partial<typeof appointments.$inferInsert> = {}) {
+  const startsAt = uyTime(date, time)!;
+  const [row] = await db
+    .insert(appointments)
+    .values({ chatId, customerName: "Ana", service: "Corte de pelo", startsAt, endsAt: startsAt + 30 * 60_000, createdAt: NOW - DAY, ...extra })
+    .returning();
+  return row;
+}
+
+before(async () => {
+  await migrate(db, { migrationsFolder: "drizzle" });
+});
+beforeEach(async () => {
+  sent.length = 0;
+  await db.delete(appointments);
+  await db.delete(blockedDays);
+});
+
+describe("login del panel", () => {
+  test("contraseña corta o vacía: panel apagado", () => {
+    assert.equal(auth.panelPassword(undefined), null);
+    assert.equal(auth.panelPassword("corta"), null);
+    assert.equal(auth.panelPassword(PASSWORD), PASSWORD);
+  });
+
+  test("compara la contraseña exacta", () => {
+    assert.equal(auth.passwordMatches(PASSWORD, PASSWORD), true);
+    assert.equal(auth.passwordMatches(PASSWORD + " ", PASSWORD), false);
+    assert.equal(auth.passwordMatches("", PASSWORD), false);
+  });
+
+  test("la sesión vale hasta que vence", () => {
+    const token = auth.createSession(PASSWORD, NOW);
+    assert.equal(auth.isValidSession(token, PASSWORD, NOW + DAY), true);
+    assert.equal(auth.isValidSession(token, PASSWORD, NOW + auth.SESSION_DAYS * DAY + 1), false);
+  });
+
+  test("no se puede fabricar ni estirar una sesión", () => {
+    const token = auth.createSession(PASSWORD, NOW);
+    const [expires, sig] = token.split(".");
+    const later = String(Number(expires) + 365 * DAY);
+    assert.equal(auth.isValidSession(`${later}.${sig}`, PASSWORD, NOW), false); // cambiarle la fecha
+    assert.equal(auth.isValidSession(auth.createSession("otra-clave-muy-larga", NOW), PASSWORD, NOW), false); // firmada con otra clave
+    for (const bad of [undefined, "", "abc", `${expires}.`, `${expires}.${"0".repeat(64)}`]) {
+      assert.equal(auth.isValidSession(bad, PASSWORD, NOW), false);
+    }
+  });
+
+  test("sin contraseña configurada, ninguna sesión vale", () => {
+    assert.equal(auth.isValidSession(auth.createSession(PASSWORD, NOW), null, NOW), false);
+  });
+});
+
+describe("agenda del dueño", () => {
+  test("turnos activos del día, en orden, con estado de confirmación", async () => {
+    await appointment("telegram:1", "2026-12-12", "15:00");
+    await appointment("telegram:2", "2026-12-12", "10:00", { confirmedAt: NOW });
+    await appointment("telegram:3", "2026-12-12", "11:00", { cancelledAt: NOW });
+    await appointment("telegram:4", "2026-12-13", "10:00");
+    const day = await agenda.dayAgenda("2026-12-12");
+    assert.deepEqual(day.map((a) => [a.time, a.confirmed]), [["10:00", true], ["15:00", false]]);
+    assert.deepEqual(await agenda.dayAgenda("no-es-fecha"), []);
+  });
+
+  test("resumen de la semana: cuenta turnos y marca bloqueados", async () => {
+    await appointment("telegram:1", "2026-12-11", "10:00");
+    await appointment("telegram:2", "2026-12-11", "11:00");
+    await agenda.blockDay("2026-12-12", "Feriado", NOW);
+    const week = await agenda.weekSummary("2026-12-10");
+    assert.equal(week.length, 7);
+    assert.deepEqual(week.slice(0, 3).map((d) => [d.date, d.count, d.blocked]), [["2026-12-10", 0, false], ["2026-12-11", 2, false], ["2026-12-12", 0, true]]);
+  });
+
+  test("fechas: suma días cruzando mes y año, y rechaza las inexistentes", () => {
+    assert.equal(agenda.addDays("2026-12-31", 1), "2027-01-01");
+    assert.equal(agenda.addDays("2026-03-01", -1), "2026-02-28");
+    assert.equal(agenda.isValidDate("2026-02-30"), false);
+    assert.equal(agenda.isValidDate("2026-12-10"), true);
+  });
+});
+
+describe("el dueño cancela un turno", () => {
+  test("libera el horario y le avisa al cliente (queda en la charla)", async () => {
+    const a = await appointment("telegram:50", "2026-12-12", "10:00");
+    assert.deepEqual(await agenda.cancelByOwner(a.id, send, NOW), { ok: true, notified: true });
+    assert.equal(sent[0].chatId, "telegram:50");
+    assert.match(sent[0].text, /tuvimos que cancelar tu turno de Corte de pelo del sábado, 12 de diciembre a las 10:00/);
+    const free = (await freeSlots("2026-12-12", "Corte de pelo", NOW)) as unknown as { free: string[] };
+    assert.ok(free.free.includes("10:00"));
+    const history = (await db.select().from(messages)).filter((m) => m.chatId === "telegram:50");
+    assert.equal(history.at(-1)?.role, "bot");
+  });
+
+  test("dos veces o un turno que no existe: no hace nada", async () => {
+    const a = await appointment("telegram:51", "2026-12-12", "10:00");
+    await agenda.cancelByOwner(a.id, send, NOW);
+    assert.deepEqual(await agenda.cancelByOwner(a.id, send, NOW), { ok: false, notified: false });
+    assert.deepEqual(await agenda.cancelByOwner(99999, send, NOW), { ok: false, notified: false });
+    assert.equal(sent.length, 1);
+  });
+
+  test("si el aviso falla, el turno igual queda cancelado", async () => {
+    const a = await appointment("telegram:52", "2026-12-12", "10:00");
+    const broken = async () => {
+      throw new Error("bot was blocked by the user");
+    };
+    assert.deepEqual(await agenda.cancelByOwner(a.id, broken, NOW), { ok: true, notified: false });
+    assert.deepEqual(await agenda.dayAgenda("2026-12-12"), []);
+  });
+
+  test("un turno que ya pasó se cancela sin avisar", async () => {
+    const a = await appointment("telegram:53", "2026-12-10", "08:00");
+    assert.deepEqual(await agenda.cancelByOwner(a.id, send, NOW), { ok: true, notified: false });
+    assert.equal(sent.length, 0);
+  });
+});
+
+describe("días bloqueados", () => {
+  test("el bot no ofrece horarios un día bloqueado, y vuelve al desbloquearlo", async () => {
+    assert.deepEqual(await agenda.blockDay("2026-12-12", "Vacaciones", NOW), { ok: true });
+    const blocked = await freeSlots("2026-12-12", "Corte de pelo", NOW);
+    assert.equal((blocked as unknown as { closed: boolean }).closed, true);
+    assert.equal((blocked as unknown as { motivo: string }).motivo, "Vacaciones");
+    await agenda.unblockDay("2026-12-12");
+    assert.equal(((await freeSlots("2026-12-12", "Corte de pelo", NOW)) as unknown as { free: string[] }).free.length > 0, true);
+  });
+
+  test("bloquear de nuevo el mismo día actualiza el motivo", async () => {
+    await agenda.blockDay("2026-12-12", "Feriado", NOW);
+    await agenda.blockDay("2026-12-12", "Vacaciones", NOW);
+    const list = await agenda.upcomingBlockedDays("2026-12-10");
+    assert.deepEqual(list.map((b) => [b.date, b.reason]), [["2026-12-12", "Vacaciones"]]);
+  });
+
+  test("fechas pasadas o inválidas: error", async () => {
+    assert.equal((await agenda.blockDay("2026-12-09", "", NOW)).ok, false);
+    assert.equal((await agenda.blockDay("2026-02-30", "", NOW)).ok, false);
+    assert.equal((await agenda.blockDay("mañana", "", NOW)).ok, false);
+  });
+
+  test("la lista solo muestra de hoy en adelante", async () => {
+    await agenda.blockDay("2026-12-10", "", NOW);
+    await agenda.blockDay("2026-12-20", "", NOW);
+    assert.deepEqual((await agenda.upcomingBlockedDays("2026-12-11")).map((b) => b.date), ["2026-12-20"]);
+  });
+});

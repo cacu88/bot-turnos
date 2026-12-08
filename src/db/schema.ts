@@ -59,3 +59,11 @@ export const pendingBookings = sqliteTable(
   },
   (t) => [index("pending_bookings_chat_idx").on(t.chatId)],
 );
+
+// Días que el local no abre aunque sea día hábil (feriados, vacaciones).
+// Los carga el dueño desde el panel; la agenda no ofrece horarios esos días.
+export const blockedDays = sqliteTable("blocked_days", {
+  date: text("date").primaryKey(), // YYYY-MM-DD
+  reason: text("reason"),
+  createdAt: integer("created_at").notNull(),
+});

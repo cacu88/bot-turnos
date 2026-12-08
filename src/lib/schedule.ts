@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, isNull } from "drizzle-orm";
 import { db } from "../db/index.ts";
-import { appointments } from "../db/schema.ts";
+import { appointments, blockedDays } from "../db/schema.ts";
 import { business } from "./business.ts";
 
 // La agenda: horarios libres, reservar y cancelar. Todo se valida acá
@@ -53,6 +53,9 @@ export async function freeSlots(date: string, serviceName: string, now = Date.no
   // El día de la semana se toma al mediodía de Uruguay (evita líos de huso horario).
   const weekday = new Date(uyTime(date, "12:00")!).getUTCDay();
   if (!business.openDays.includes(weekday)) return { ok: true, date, closed: true, free: [] };
+  // Día bloqueado por el dueño (feriado, vacaciones).
+  const [blocked] = await db.select().from(blockedDays).where(eq(blockedDays.date, date));
+  if (blocked) return { ok: true, date, closed: true, motivo: blocked.reason ?? "el local no abre ese día", free: [] };
 
   const taken = await activeBetween(opens, closes);
   const length = service.minutes * MINUTE;

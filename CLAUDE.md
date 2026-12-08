@@ -17,6 +17,7 @@ Bot de Telegram para un negocio chico (turnos). Pieza de portfolio freelance. Ve
 5. ✅ Recordatorios del día anterior con botones Confirmo/Cancelar (Vercel Cron 21:00 UTC → /api/reminders, protegido con CRON_SECRET). Probar en local: `npm run reminders:local -- --now`.
 6. ✅ Confirmación obligatoria: la IA solo usa `preparar_reserva` (propuesta en `pending_bookings`); el turno se guarda al tocar "✅ Reservar" (`src/lib/proposals.ts`).
 7. ✅ Límite por chat (10/min, 100/día, `LIMITS` en bot.ts): pasado eso responde fijo sin llamar a la IA y no guarda el mensaje.
-8. Panel web del dueño; WhatsApp.
+8. ✅ Panel del dueño en `/panel` (PANEL_PASSWORD, cookie firmada en `panel-auth.ts`; lógica en `agenda.ts`): agenda del día y 7 días, cancelar con aviso al cliente, bloquear días (`blocked_days`, respetado por `freeSlots`). Cada server action llama a `requireOwner()`. Con cacheComponents: lo que lee cookies va dentro de `<Suspense>` y después de `connection()`.
+9. WhatsApp.
 
 Bot de prueba: `.env.local` usa @turnos_dev_facu_bot + local.db (no toca producción). Producción: token en Vercel y `.env.production.local`.
