@@ -1,31 +1,62 @@
-# Bot de turnos
+# AI Booking Assistant for Small Businesses (Telegram)
 
-Asistente por Telegram para un negocio chico: responde preguntas, muestra horarios libres y reserva turnos.
-Proyecto de portfolio. Stack: Next.js + TypeScript, Turso/SQLite + Drizzle, Zod. Telegram y la IA se usan con `fetch`, sin librerías.
+A chat assistant that answers customer questions and books appointments 24/7, in natural language.
+Built for a demo barbershop, but the business data lives in a single file, so it can be adapted to any appointment-based business (salons, clinics, studios, tutors).
 
-## Probarlo en tu Mac
+**Try it live:** [@turnos_demo_facu_bot](https://t.me/turnos_demo_facu_bot) on Telegram · [Landing page](https://bot-turnos-pearl.vercel.app)
+(The demo speaks Spanish, as it targets businesses in Uruguay/Argentina.)
 
-1. En Telegram, hablale a **@BotFather**, mandá `/newbot` y seguí los pasos. Te da un token.
-2. Copiá `.env.example` como `.env.local` y pegá el token en `TELEGRAM_BOT_TOKEN`.
-3. `npm run db:migrate` (crea la base local) y `npm run bot:local`.
-4. Escribile a tu bot en Telegram.
-5. Para recibir los avisos de turnos: mandale `/id` al bot y poné lo que responde en `OWNER_CHAT_ID` (en `.env.local`).
+## What it does
 
-## Publicado
+- **Answers questions** about services, prices, opening hours, address and payment methods, using only the business's real data (no made-up answers).
+- **Shows real availability** and **books appointments** from a conversation like *"can I get a haircut Saturday afternoon?"*.
+- **Lets customers check or cancel** their own appointment.
+- **Notifies the owner** on Telegram every time an appointment is booked or cancelled.
+- **Remembers the conversation**, so customers don't have to repeat themselves.
 
-- Página: https://bot-turnos-pearl.vercel.app · Bot: https://t.me/turnos_demo_facu_bot
-- Vercel (región São Paulo) + Turso. Las claves van en Vercel y en `.env.production.local` (no se sube).
-- `npm run prod:migrate`: aplica cambios de la base en Turso (antes de publicar código que los use).
-- `npm run prod:webhook -- https://bot-turnos-pearl.vercel.app`: conecta Telegram con Vercel.
-- Con el bot publicado, `npm run bot:local` no arranca (lo desconectaría de producción): para probar en la Mac usá otro bot de prueba.
+## How it's built
 
-## Cómo está armado
+- **Next.js + TypeScript** on **Vercel**, with **Turso (SQLite) + Drizzle** as the database and **Zod** for validation.
+- **Gemini** through function calling: the AI decides *when* to check availability or book, but the code decides *whether* it's valid. Every booking is checked against opening hours, notice time and double-booking, so the AI is never trusted blindly.
+- **Channel-agnostic core** (`src/lib/bot.ts`): Telegram is an adapter. WhatsApp would be another adapter, and the same goes for swapping Gemini for another AI provider.
+- **Reliable webhook**: it acknowledges Telegram right away and processes the message afterwards. Every message is handled exactly once, even if Telegram retries.
+- **Graceful degradation**: if the AI model is overloaded, it falls back to a lighter model, and if that fails too, it asks the customer to try again in a minute.
+- No SDKs: Telegram and Gemini are called with plain `fetch`. Automated tests use `node:test`.
 
-- `src/lib/bot.ts`: el corazón. No sabe de qué canal viene el mensaje. Cada mensaje se contesta una sola vez aunque llegue repetido.
-- `src/lib/telegram.ts`: adaptador de Telegram (traduce mensajes y manda respuestas). WhatsApp sería otro adaptador igual.
-- `src/app/api/telegram/route.ts`: webhook para producción. Contesta "recibido" enseguida y procesa después.
-- `src/lib/schedule.ts`: la agenda (horarios libres, reservar, cancelar). Valida todo: no le cree a la IA.
-- `src/lib/tools.ts`: las herramientas que la IA puede usar (consultar horarios, reservar, ver y cancelar turno).
-- `src/lib/gemini.ts`: adaptador de Gemini con respaldo a un modelo más liviano si se satura.
-- `scripts/poll.ts`: el bot en tu Mac, sin publicar nada.
-- Pruebas: `npm test`.
+| File | Role |
+| --- | --- |
+| `src/lib/business.ts` | Business data and assistant instructions (the only file to change per client) |
+| `src/lib/bot.ts` | Core conversation logic |
+| `src/lib/schedule.ts` | Availability, booking and cancellation rules |
+| `src/lib/tools.ts` | Actions the AI can take |
+| `src/lib/gemini.ts` | Gemini adapter with model fallback |
+| `src/lib/telegram.ts` | Telegram adapter |
+| `src/app/api/telegram/route.ts` | Production webhook |
+| `scripts/poll.ts` | Run the bot locally without deploying |
+
+## Run it locally
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) on Telegram (`/newbot`) and get a free [Gemini API key](https://aistudio.google.com/apikey).
+2. Copy `.env.example` to `.env.local` and fill in `TELEGRAM_BOT_TOKEN` and `GEMINI_API_KEY`.
+3. `npm install`, then `npm run db:migrate` (creates a local SQLite file).
+4. `npm run bot:local` and message your bot.
+5. To get the owner notifications, send `/id` to the bot and put the answer in `OWNER_CHAT_ID`.
+
+Tests: `npm test`.
+
+## Deploy
+
+- Set the same variables in Vercel, plus `TELEGRAM_WEBHOOK_SECRET` and the Turso credentials (`DATABASE_URL`, `DATABASE_AUTH_TOKEN`). Keep a local copy in `.env.production.local`, which is never committed.
+- `npm run prod:migrate` applies database changes to Turso (run it before deploying code that needs them).
+- `npm run prod:webhook -- https://your-app.vercel.app` connects Telegram to the deployment.
+- While the webhook is set, `npm run bot:local` refuses to start for that bot. Use a second bot for local testing.
+
+## Roadmap
+
+- Day-before reminders with one-tap confirm or cancel
+- Web panel for the owner (today's agenda, cancel, block days)
+- WhatsApp channel
+
+---
+
+Built by Facundo Sevrini. Available for custom chatbots and automations for small businesses.
