@@ -13,7 +13,8 @@
     "db:migrate": "node --env-file-if-exists=.env.local node_modules/drizzle-kit/bin.cjs migrate",
     "bot:local": "node --env-file-if-exists=.env.local scripts/poll.ts",
     "prod:migrate": "node --env-file=.env.production.local node_modules/drizzle-kit/bin.cjs migrate",
-    "prod:webhook": "node --env-file=.env.production.local scripts/set-webhook.ts"
+    "prod:webhook": "node --env-file=.env.production.local scripts/set-webhook.ts",
+    "reminders:local": "node --env-file-if-exists=.env.local scripts/reminders.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

@@ -11,7 +11,8 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 - **Answers questions** about services, prices, opening hours, address and payment methods, using only the business's real data (no made-up answers).
 - **Shows real availability** and **books appointments** from a conversation like *"can I get a haircut Saturday afternoon?"*.
 - **Lets customers check or cancel** their own appointment.
-- **Notifies the owner** on Telegram every time an appointment is booked or cancelled.
+- **Sends day-before reminders** with one-tap **Confirm / Cancel** buttons, so no-shows drop and freed slots can be rebooked.
+- **Notifies the owner** on Telegram every time an appointment is booked, confirmed or cancelled.
 - **Remembers the conversation**, so customers don't have to repeat themselves.
 
 ## How it's built
@@ -29,9 +30,11 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 | `src/lib/bot.ts` | Core conversation logic |
 | `src/lib/schedule.ts` | Availability, booking and cancellation rules |
 | `src/lib/tools.ts` | Actions the AI can take |
+| `src/lib/reminders.ts` | Day-before reminders and their buttons |
 | `src/lib/gemini.ts` | Gemini adapter with model fallback |
 | `src/lib/telegram.ts` | Telegram adapter |
 | `src/app/api/telegram/route.ts` | Production webhook |
+| `src/app/api/reminders/route.ts` | Daily reminder job (Vercel Cron, 18:00 Uruguay time) |
 | `scripts/poll.ts` | Run the bot locally without deploying |
 
 ## Run it locally
@@ -42,18 +45,19 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 4. `npm run bot:local` and message your bot.
 5. To get the owner notifications, send `/id` to the bot and put the answer in `OWNER_CHAT_ID`.
 
+To try the reminders right away: book an appointment for tomorrow, then run `npm run reminders:local -- --now`.
+
 Tests: `npm test`.
 
 ## Deploy
 
-- Set the same variables in Vercel, plus `TELEGRAM_WEBHOOK_SECRET` and the Turso credentials (`DATABASE_URL`, `DATABASE_AUTH_TOKEN`). Keep a local copy in `.env.production.local`, which is never committed.
+- Set the same variables in Vercel, plus `TELEGRAM_WEBHOOK_SECRET`, `CRON_SECRET` (protects the reminder job) and the Turso credentials (`DATABASE_URL`, `DATABASE_AUTH_TOKEN`). Keep a local copy in `.env.production.local`, which is never committed.
 - `npm run prod:migrate` applies database changes to Turso (run it before deploying code that needs them).
-- `npm run prod:webhook -- https://your-app.vercel.app` connects Telegram to the deployment.
+- `npm run prod:webhook -- https://your-app.vercel.app` connects Telegram to the deployment. Re-run it whenever the bot starts listening to new kinds of updates (e.g. button taps), since Telegram keeps the previous list.
 - While the webhook is set, `npm run bot:local` refuses to start for that bot. Use a second bot for local testing.
 
 ## Roadmap
 
-- Day-before reminders with one-tap confirm or cancel
 - Web panel for the owner (today's agenda, cancel, block days)
 - WhatsApp channel
 

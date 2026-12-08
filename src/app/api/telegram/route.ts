@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { handleIncoming } from "@/lib/bot";
-import { isFromTelegram, parseUpdate, sendMessage } from "@/lib/telegram";
+import { ackButton, clearButtons, isFromTelegram, parseUpdate, sendMessage } from "@/lib/telegram";
 
 // Telegram llama acá con cada mensaje nuevo (webhook).
 // Se le contesta "recibido" enseguida y el mensaje se procesa después (after):
@@ -11,11 +11,18 @@ export const maxDuration = 60;
 export async function POST(request: Request) {
   if (!isFromTelegram(request.headers)) return new Response("No autorizado", { status: 401 });
 
-  const msg = parseUpdate(await request.json().catch(() => null));
+  const body = await request.json().catch(() => null);
+  const msg = parseUpdate(body);
   if (msg) {
-    after(() =>
-      handleIncoming(msg, sendMessage).catch((error) => console.error("Error procesando mensaje", msg.id, error)),
-    );
+    after(async () => {
+      if (msg.action) await ackButton(body);
+      try {
+        await handleIncoming(msg, sendMessage);
+        if (msg.action) await clearButtons(body);
+      } catch (error) {
+        console.error("Error procesando mensaje", msg.id, error);
+      }
+    });
   }
   return new Response("ok");
 }

@@ -15,6 +15,13 @@
       "when": 1796698241446,
       "tag": "0001_turnos",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796755322500,
+      "tag": "0002_reminders",
+      "breakpoints": true
     }
   ]
 }

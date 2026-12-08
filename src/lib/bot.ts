@@ -4,6 +4,7 @@ import { messages, processedUpdates } from "../db/schema.ts";
 import { AiUnavailable, type Ai, type Turn } from "./ai.ts";
 import { business, systemPrompt } from "./business.ts";
 import { createGemini } from "./gemini.ts";
+import { answerButton } from "./reminders.ts";
 import { formatUy, type Booking } from "./schedule.ts";
 import { bookingTools, type Effects } from "./tools.ts";
 
@@ -14,9 +15,12 @@ export type Incoming = {
   chatId: string;
   text: string | null; // null = no es texto (foto, audio, sticker...)
   name: string | null;
+  action?: string; // tocó un botón (ej: "confirm:12")
 };
 
-export type Send = (chatId: string, text: string) => Promise<void>;
+// Botón debajo de un mensaje. `action` vuelve en Incoming.action al tocarlo.
+export type Button = { text: string; action: string };
+export type Send = (chatId: string, text: string, buttons?: Button[]) => Promise<void>;
 
 const MEMORY = 10; // cuántos mensajes de la conversación ve la IA
 export const BUSY_REPLY = "Uy, estoy con mucha demanda en este momento 🙏 ¿Me escribís de nuevo en un minuto?";
@@ -55,6 +59,7 @@ async function notifyOwner(send: Send, effects: Effects, ownerChatId: string | u
   const lines = [
     effects.booked && `📅 Nuevo turno: ${effects.booked.customerName} · ${effects.booked.service} · ${when(effects.booked)}`,
     effects.cancelled && `❌ Cancelado: ${effects.cancelled.customerName} · ${effects.cancelled.service} · ${when(effects.cancelled)}`,
+    effects.confirmed && `✅ Confirmó: ${effects.confirmed.customerName} · ${effects.confirmed.service} · ${when(effects.confirmed)}`,
   ].filter(Boolean);
   if (lines.length) await send(ownerChatId, lines.join("\n")).catch((error) => console.error("No se pudo avisar al dueño:", error));
 }
@@ -75,6 +80,20 @@ export async function handleIncoming(
     .onConflictDoNothing()
     .returning();
   if (fresh.length === 0) return "duplicate";
+
+  // Tocó un botón (Confirmo / Cancelar del recordatorio): se resuelve sin IA.
+  if (msg.action) {
+    const { label, reply, effects } = await answerButton(msg.chatId, msg.action, now);
+    // El turno ya cambió en la base: al dueño se le avisa aunque falle la respuesta al cliente.
+    try {
+      await db.insert(messages).values({ chatId: msg.chatId, role: "user", text: label, createdAt: now });
+      await send(msg.chatId, reply);
+      await db.insert(messages).values({ chatId: msg.chatId, role: "bot", text: reply, createdAt: Date.now() });
+    } finally {
+      await notifyOwner(send, effects, ownerChatId);
+    }
+    return "replied";
+  }
 
   if (msg.text === null) {
     await send(msg.chatId, "Por ahora solo entiendo mensajes de texto 🙂");

@@ -16,7 +16,7 @@ const schemas = {
 
 // Lo que pasó en esta conversación (para avisar al dueño y por si la IA falla
 // después de reservar: el bot igual confirma).
-export type Effects = { booked?: Booking; cancelled?: Booking };
+export type Effects = { booked?: Booking; cancelled?: Booking; confirmed?: Booking };
 
 export function bookingTools(chatId: string, effects: Effects, now = Date.now()): Tool[] {
   const bad = (error: z.ZodError) => ({ ok: false, error: `Datos inválidos: ${error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}` });

@@ -34,6 +34,8 @@ export const appointments = sqliteTable(
     endsAt: integer("ends_at").notNull(),
     createdAt: integer("created_at").notNull(),
     cancelledAt: integer("cancelled_at"),
+    reminderSentAt: integer("reminder_sent_at"), // recordatorio del día anterior (null = no se mandó)
+    confirmedAt: integer("confirmed_at"), // el cliente tocó "Confirmo"
   },
   (t) => [
     uniqueIndex("appointments_start_active").on(t.startsAt).where(sql`${t.cancelledAt} is null`),
