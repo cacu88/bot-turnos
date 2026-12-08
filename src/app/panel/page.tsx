@@ -73,12 +73,15 @@ async function Panel({ searchParams }: { searchParams: PageProps<"/panel">["sear
         )}
         <dl className="grid grid-cols-3 gap-2 text-center">
           {[
-            ["Turnos", String(stats.total)],
-            ["Confirmados", `${stats.confirmed}/${stats.total}`],
-            ["Facturación estimada", `$U ${stats.revenue.toLocaleString("es-UY")}`],
-          ].map(([label, value]) => (
-            <div key={label} className="flex flex-col-reverse rounded-xl bg-zinc-100 px-2 py-3 dark:bg-zinc-900">
-              <dt className="text-xs text-zinc-500">{label}</dt>
+            ["Turnos", String(stats.total), false],
+            ["Confirmados", `${stats.confirmed}/${stats.total}`, false],
+            ["Facturación estimada", `$U ${stats.revenue.toLocaleString("es-UY")}`, true],
+          ].map(([label, value, main]) => (
+            <div
+              key={String(label)}
+              className={`flex flex-col-reverse justify-center gap-1 rounded-xl px-2 py-3 ${main ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "bg-zinc-100 dark:bg-zinc-900"}`}
+            >
+              <dt className={`text-xs leading-tight ${main ? "opacity-70" : "text-zinc-500"}`}>{label}</dt>
               <dd className="text-xl font-semibold tabular-nums">{value}</dd>
             </div>
           ))}
@@ -102,13 +105,18 @@ async function Panel({ searchParams }: { searchParams: PageProps<"/panel">["sear
         ) : (
           <ul className="divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
             {agenda.map((a) => (
-              <li key={a.id} className="flex items-center gap-3 px-4 py-3">
-                <span className="font-mono text-lg tabular-nums">{a.time}</span>
-                <div className="flex-1">
-                  <p className="font-medium">{a.customerName}</p>
-                  <p className="text-sm text-zinc-500">
-                    {a.service} · {a.confirmed ? "✅ confirmó" : "sin confirmar"}
-                  </p>
+              <li key={a.id} className="flex items-center gap-3 px-4 py-4">
+                <span className="text-lg font-semibold tabular-nums">{a.time}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="truncate font-medium">{a.customerName}</p>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${a.confirmed ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300" : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"}`}
+                    >
+                      {a.confirmed ? "Confirmado" : "Sin confirmar"}
+                    </span>
+                  </div>
+                  <p className="truncate text-sm text-zinc-500">{a.service}</p>
                 </div>
                 {a.startsAt > now && (
                   <form action={cancelAppointment}>
@@ -116,7 +124,7 @@ async function Panel({ searchParams }: { searchParams: PageProps<"/panel">["sear
                     <input type="hidden" name="day" value={day} />
                     <ConfirmButton
                       message={`¿Cancelar el turno de ${a.customerName} a las ${a.time}? Se le avisa por Telegram.`}
-                      className="rounded-lg px-3 py-1 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
+                      className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-600 hover:border-red-300 hover:text-red-600 dark:border-zinc-700 dark:text-zinc-300"
                     >
                       Cancelar
                     </ConfirmButton>
@@ -129,27 +137,29 @@ async function Panel({ searchParams }: { searchParams: PageProps<"/panel">["sear
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="font-semibold">Próximos 7 días</h2>
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {week.map((d) => (
+        <h2 className="text-lg font-semibold">Próximos 7 días</h2>
+        <ul className="grid grid-cols-4 gap-2 sm:grid-cols-7">
+          {week.map((d) => {
+            const status = `${d.blocked ? "🚫 " : ""}${d.closed && d.count === 0 ? "Cerrado" : `${d.count} turno${d.count === 1 ? "" : "s"}`}`;
+            return (
             <li key={d.date}>
               <Link
                 href={`/panel?dia=${d.date}`}
-                className={`flex flex-col rounded-lg border px-3 py-2 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-900 ${d.date === day ? "border-zinc-900 dark:border-white" : "border-zinc-200 dark:border-zinc-800"}`}
+                aria-label={`${d.label}: ${status}`}
+                className={`flex h-full flex-col items-center rounded-xl border px-1 py-2 text-center hover:bg-zinc-50 dark:hover:bg-zinc-900 ${d.date === day ? "border-zinc-900 dark:border-white" : "border-zinc-200 dark:border-zinc-800"} ${d.closed && d.count === 0 ? "opacity-50" : ""}`}
               >
-                <span className="first-letter:uppercase">{d.label}</span>
-                <span className="text-zinc-500">
-                  {d.blocked && "🚫 "}
-                  {d.closed && d.count === 0 ? "Cerrado" : `${d.count} turno${d.count === 1 ? "" : "s"}`}
-                </span>
+                <span className="text-xs uppercase text-zinc-500">{d.weekday}</span>
+                <span className="text-lg font-semibold tabular-nums">{d.dayNumber}</span>
+                <span className="text-xs text-zinc-500">{status}</span>
               </Link>
             </li>
-          ))}
+            );
+          })}
         </ul>
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="font-semibold">Días bloqueados</h2>
+        <h2 className="text-lg font-semibold">Días bloqueados</h2>
         <p className="text-sm text-zinc-500">Feriados o vacaciones: el bot no ofrece horarios esos días.</p>
         <BlockDayForm minDate={today} />
         {blocked.length > 0 && (

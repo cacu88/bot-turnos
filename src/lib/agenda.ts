@@ -42,6 +42,8 @@ export async function dayAgenda(date: string): Promise<AgendaItem[]> {
   }));
 }
 
+const shortWeekday = new Intl.DateTimeFormat("es-UY", { timeZone: "America/Montevideo", weekday: "short" });
+
 // Números del día para el dueño: cuántos turnos, cuántos confirmaron y cuánto factura si vienen todos.
 export function dayStats(items: AgendaItem[]) {
   const price = (service: string) => business.services.find((s) => s.name === service)?.price ?? 0;
@@ -68,6 +70,8 @@ export async function weekSummary(fromDate: string, days = 7) {
   return dates.map((date) => ({
     date,
     label: formatUy(uyTime(date, "12:00")!).long,
+    weekday: shortWeekday.format(uyTime(date, "12:00")!).replace(".", ""), // "mié"
+    dayNumber: Number(date.slice(8)),
     count: rows.filter((r) => formatUy(r.startsAt).date === date).length,
     blocked: blockedSet.has(date),
     closed: !business.openDays.includes(new Date(uyTime(date, "12:00")!).getUTCDay()), // día que no abre (ej: domingo)

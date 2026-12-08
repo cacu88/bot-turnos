@@ -37,8 +37,8 @@ test("entra y ve la agenda de mañana con quién confirmó", async ({ page }) =>
   await goToTomorrow(page);
   const ana = page.getByRole("listitem").filter({ hasText: "Ana" });
   await expect(ana).toContainText("10:00");
-  await expect(ana).toContainText("✅ confirmó");
-  await expect(page.getByRole("listitem").filter({ hasText: "Beto" })).toContainText("sin confirmar");
+  await expect(ana).toContainText("Confirmado");
+  await expect(page.getByRole("listitem").filter({ hasText: "Beto" })).toContainText("Sin confirmar");
   // Números del día: 2 cortes de $U 450, 1 confirmado.
   await expect(page.getByText("1/2")).toBeVisible();
   await expect(page.getByText("$U 900")).toBeVisible();
