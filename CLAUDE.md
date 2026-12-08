@@ -15,6 +15,7 @@ Bot de Telegram para un negocio chico (turnos). Pieza de portfolio freelance. Ve
 3. ✅ Turnos: horarios libres y reservas (herramientas de la IA), aviso al dueño por mensaje.
 4. ✅ Publicación en Vercel + Turso con webhook (https://bot-turnos-pearl.vercel.app).
 5. ✅ Recordatorios del día anterior con botones Confirmo/Cancelar (Vercel Cron 21:00 UTC → /api/reminders, protegido con CRON_SECRET). Probar en local: `npm run reminders:local -- --now`.
-6. Panel web del dueño; WhatsApp.
+6. ✅ Confirmación obligatoria: la IA solo usa `preparar_reserva` (propuesta en `pending_bookings`); el turno se guarda al tocar "✅ Reservar" (`src/lib/proposals.ts`).
+7. Límite de mensajes por chat; panel web del dueño; WhatsApp.
 
 Bot de prueba: `.env.local` usa @turnos_dev_facu_bot + local.db (no toca producción). Producción: token en Vercel y `.env.production.local`.

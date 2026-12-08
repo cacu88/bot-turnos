@@ -42,3 +42,20 @@ export const appointments = sqliteTable(
     index("appointments_chat_idx").on(t.chatId),
   ],
 );
+
+// Reservas propuestas que esperan que el cliente toque "✅ Reservar".
+// La IA no reserva: arma la propuesta, y el turno se guarda recién con el botón.
+export const pendingBookings = sqliteTable(
+  "pending_bookings",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    chatId: text("chat_id").notNull(),
+    date: text("date").notNull(), // YYYY-MM-DD
+    time: text("time").notNull(), // HH:MM
+    service: text("service").notNull(),
+    customerName: text("customer_name").notNull(),
+    createdAt: integer("created_at").notNull(),
+    closedAt: integer("closed_at"), // usada, cambiada o reemplazada por otra (null = sigue abierta)
+  },
+  (t) => [index("pending_bookings_chat_idx").on(t.chatId)],
+);

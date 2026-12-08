@@ -10,6 +10,7 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 
 - **Answers questions** about services, prices, opening hours, address and payment methods, using only the business's real data (no made-up answers).
 - **Shows real availability** and **books appointments** from a conversation like *"can I get a haircut Saturday afternoon?"*.
+- **Never books without the customer's OK**: before saving, it shows a summary with a **Book / Change** button. The AI can't book on its own.
 - **Lets customers check or cancel** their own appointment.
 - **Sends day-before reminders** with one-tap **Confirm / Cancel** buttons, so no-shows drop and freed slots can be rebooked.
 - **Notifies the owner** on Telegram every time an appointment is booked, confirmed or cancelled.
@@ -18,7 +19,7 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 ## How it's built
 
 - **Next.js + TypeScript** on **Vercel**, with **Turso (SQLite) + Drizzle** as the database and **Zod** for validation.
-- **Gemini** through function calling: the AI decides *when* to check availability or book, but the code decides *whether* it's valid. Every booking is checked against opening hours, notice time and double-booking, so the AI is never trusted blindly.
+- **Gemini** through function calling: the AI decides *when* to check availability or propose a booking, but the code decides *whether* it's valid. Every booking is checked against opening hours, notice time and double-booking, and is only saved when the customer taps the confirm button on a summary written by the code, not by the AI. The AI is never trusted blindly.
 - **Channel-agnostic core** (`src/lib/bot.ts`): Telegram is an adapter. WhatsApp would be another adapter, and the same goes for swapping Gemini for another AI provider.
 - **Reliable webhook**: it acknowledges Telegram right away and processes the message afterwards. Every message is handled exactly once, even if Telegram retries.
 - **Graceful degradation**: if the AI model is overloaded, it falls back to a lighter model, and if that fails too, it asks the customer to try again in a minute.
@@ -30,6 +31,7 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 | `src/lib/bot.ts` | Core conversation logic |
 | `src/lib/schedule.ts` | Availability, booking and cancellation rules |
 | `src/lib/tools.ts` | Actions the AI can take |
+| `src/lib/proposals.ts` | Booking summary with confirm button (the only way a booking is saved) |
 | `src/lib/reminders.ts` | Day-before reminders and their buttons |
 | `src/lib/gemini.ts` | Gemini adapter with model fallback |
 | `src/lib/telegram.ts` | Telegram adapter |

@@ -4,6 +4,7 @@ import { messages, processedUpdates } from "../db/schema.ts";
 import { AiUnavailable, type Ai, type Turn } from "./ai.ts";
 import { business, systemPrompt } from "./business.ts";
 import { createGemini } from "./gemini.ts";
+import { answerProposal } from "./proposals.ts";
 import { answerButton } from "./reminders.ts";
 import { formatUy, type Booking } from "./schedule.ts";
 import { bookingTools, type Effects } from "./tools.ts";
@@ -83,7 +84,8 @@ export async function handleIncoming(
 
   // Tocó un botón (Confirmo / Cancelar del recordatorio): se resuelve sin IA.
   if (msg.action) {
-    const { label, reply, effects } = await answerButton(msg.chatId, msg.action, now);
+    const answer = /^(book|change):/.test(msg.action) ? answerProposal : answerButton;
+    const { label, reply, effects } = await answer(msg.chatId, msg.action, now);
     // El turno ya cambió en la base: al dueño se le avisa aunque falle la respuesta al cliente.
     try {
       await db.insert(messages).values({ chatId: msg.chatId, role: "user", text: label, createdAt: now });
@@ -116,18 +118,20 @@ export async function handleIncoming(
       reply = await ai()(systemPrompt(now), await recentHistory(msg.chatId), bookingTools(msg.chatId, effects, now));
     } catch (error) {
       if (!(error instanceof AiUnavailable)) console.error("Error de la IA:", error);
-      if (!effects.booked && !effects.cancelled) {
+      if (!effects.proposal && !effects.cancelled) {
         await send(msg.chatId, BUSY_REPLY);
         return "replied"; // no se guarda: no es parte de la charla
       }
-      // La IA falló DESPUÉS de reservar o cancelar: se confirma igual, sin IA.
-      reply = effects.booked
-        ? `¡Listo! Tu turno quedó reservado: ${effects.booked.service} el ${when(effects.booked)} ✂️`
-        : `Listo, cancelé tu turno de ${effects.cancelled!.service} del ${when(effects.cancelled!)}.`;
+      // La IA falló DESPUÉS de armar la propuesta o cancelar: se responde igual, sin IA.
+      reply = effects.cancelled ? `Listo, cancelé tu turno de ${effects.cancelled.service} del ${when(effects.cancelled)}.` : "";
     }
   }
 
-  await send(msg.chatId, reply);
+  // Si la IA armó una propuesta, el cliente ve el resumen escrito por el código
+  // (no el texto de la IA) con los botones para confirmar.
+  const buttons = effects.proposal?.buttons;
+  if (effects.proposal) reply = (effects.cancelled ? `Listo, cancelé tu turno de ${effects.cancelled.service} del ${when(effects.cancelled)}.\n\n` : "") + effects.proposal.text;
+  await send(msg.chatId, reply, buttons);
   await db.insert(messages).values({ chatId: msg.chatId, role: "bot", text: reply, createdAt: Date.now() });
   await notifyOwner(send, effects, ownerChatId);
   return "replied";

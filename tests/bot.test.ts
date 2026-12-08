@@ -14,11 +14,12 @@ const { BUSY_REPLY, handleIncoming } = await import("../src/lib/bot.ts");
 const { AiUnavailable } = await import("../src/lib/ai.ts");
 const { isFromTelegram, parseUpdate } = await import("../src/lib/telegram.ts");
 type Turn = import("../src/lib/ai.ts").Turn;
+type Button = import("../src/lib/bot.ts").Button;
 
 // "Telegram de mentira": guarda lo que el bot mandaría.
-const sent: { chatId: string; text: string }[] = [];
-const send = async (chatId: string, text: string) => {
-  sent.push({ chatId, text });
+const sent: { chatId: string; text: string; buttons?: Button[] }[] = [];
+const send = async (chatId: string, text: string, buttons?: Button[]) => {
+  sent.push({ chatId, text, buttons });
 };
 
 // "IA de mentira": anota lo que recibió y responde algo fijo.
@@ -113,27 +114,49 @@ describe("el bot", () => {
 
 describe("turnos", () => {
   const NOW = Date.parse("2026-12-10T09:00:00-03:00");
-  // IA de mentira que reserva con la herramienta (y opcionalmente falla después).
-  const bookingAi = (failAfter: boolean) => () => async (_s: string, _h: Turn[], tools?: import("../src/lib/ai.ts").Tool[]) => {
-    const r = await tools!.find((t) => t.name === "reservar_turno")!.run({ fecha: "2026-12-12", hora: "11:00", servicio: "Corte de pelo", nombre: "Ana" });
-    if (failAfter) throw new AiUnavailable("503 después de reservar");
-    return r.ok ? "¡Reservado!" : "No se pudo";
+  // IA de mentira que prepara la reserva con la herramienta (y opcionalmente falla después).
+  const bookingAi = (failAfter: boolean, hora = "11:00") => () => async (_s: string, _h: Turn[], tools?: import("../src/lib/ai.ts").Tool[]) => {
+    const r = await tools!.find((t) => t.name === "preparar_reserva")!.run({ fecha: "2026-12-12", hora, servicio: "Corte de pelo", nombre: "Ana" });
+    if (failAfter) throw new AiUnavailable("503 después de preparar");
+    return r.ok ? "¡Ya te reservé!" : "No se pudo"; // la IA miente: el bot no debe mostrar esto
+  };
+  const tap = (updateId: number, chat: number, data: string) =>
+    parseUpdate({ update_id: updateId, callback_query: { id: "cb", data, from: { first_name: "Ana" }, message: { chat: { id: chat }, message_id: 1 } } })!;
+  const appointmentsOf = async (chatId: string) => {
+    const { appointments } = await import("../src/db/schema.ts");
+    return (await db.select().from(appointments)).filter((a) => a.chatId === chatId && a.cancelledAt === null);
   };
 
-  test("al reservar, le avisa al dueño", async () => {
+  test("la IA no reserva: el cliente ve un resumen del código con botones, sin aviso al dueño", async () => {
     sent.length = 0;
     await handleIncoming(tg(400, 6, "corte el sábado 11:00, Ana"), send, { ai: bookingAi(false), now: NOW, ownerChatId: "telegram:999" });
-    assert.equal(sent[0].text, "¡Reservado!");
-    assert.equal(sent[1].chatId, "telegram:999");
-    assert.match(sent[1].text, /Nuevo turno: Ana · Corte de pelo · sábado, 12 de diciembre a las 11:00/);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].text, /Te reservo esto:\n✂️ Corte de pelo\n📅 sábado, 12 de diciembre a las 11:00\n👤 Ana/);
+    assert.doesNotMatch(sent[0].text, /Ya te reservé/);
+    assert.deepEqual(sent[0].buttons?.map((b) => b.text), ["✅ Reservar", "✏️ Cambiar"]);
+    assert.equal((await appointmentsOf("telegram:6")).length, 0);
   });
 
-  test("si la IA falla después de reservar, el cliente igual recibe la confirmación", async () => {
+  test("al tocar ✅ Reservar: reserva, confirma y le avisa al dueño", async () => {
+    const action = sent[0].buttons![0].action;
     sent.length = 0;
-    await db.delete((await import("../src/db/schema.ts")).appointments);
-    await handleIncoming(tg(401, 7, "reservame"), send, { ai: bookingAi(true), now: NOW, ownerChatId: "telegram:999" });
-    assert.match(sent[0].text, /Listo! Tu turno quedó reservado: Corte de pelo el sábado, 12 de diciembre a las 11:00/);
-    assert.match(sent[1].text, /Nuevo turno/);
+    await handleIncoming(tap(410, 6, action), send, { now: NOW + 60_000, ownerChatId: "telegram:999" });
+    assert.match(sent[0].text, /¡Listo! Tu turno quedó reservado: Corte de pelo el sábado, 12 de diciembre a las 11:00/);
+    assert.equal(sent[1].chatId, "telegram:999");
+    assert.match(sent[1].text, /Nuevo turno: Ana · Corte de pelo · sábado, 12 de diciembre a las 11:00/);
+    assert.equal((await appointmentsOf("telegram:6")).length, 1);
+    // Tocarlo de nuevo (otro update) no reserva dos veces.
+    sent.length = 0;
+    await handleIncoming(tap(411, 6, action), send, { now: NOW + 120_000, ownerChatId: "telegram:999" });
+    assert.match(sent[0].text, /ya no vale/);
+    assert.equal(sent.length, 1);
+  });
+
+  test("si la IA falla después de preparar, el cliente igual ve el resumen con botones", async () => {
+    sent.length = 0;
+    await handleIncoming(tg(401, 7, "reservame"), send, { ai: bookingAi(true, "15:00"), now: NOW, ownerChatId: "telegram:999" });
+    assert.match(sent[0].text, /Te reservo esto/);
+    assert.equal(sent[0].buttons?.length, 2);
   });
 
   test("/id: muestra el identificador del chat (para OWNER_CHAT_ID)", async () => {

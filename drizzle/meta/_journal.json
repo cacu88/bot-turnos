@@ -22,6 +22,13 @@
       "when": 1796755322500,
       "tag": "0002_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796757553087,
+      "tag": "0003_pending_bookings",
+      "breakpoints": true
     }
   ]
 }

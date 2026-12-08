@@ -98,19 +98,21 @@ describe("herramientas de la IA", () => {
   test("datos inventados o mal formados: error, sin reservar", async () => {
     const effects = {};
     const tools = bookingTools("chat:ia", effects, NOW);
-    const reservar = tools.find((t) => t.name === "reservar_turno")!;
+    const reservar = tools.find((t) => t.name === "preparar_reserva")!;
     assert.equal((await reservar.run({ fecha: "2026-12-12" })).ok, false);
     assert.equal((await reservar.run("cualquier cosa")).ok, false);
     assert.equal((await reservar.run({ fecha: "2026-12-12", hora: "11:00", servicio: "Corte de pelo", nombre: "   " })).ok, false);
     assert.deepEqual(effects, {});
   });
-  test("reservar_turno anota lo que pasó (para avisar al dueño)", async () => {
+  test("preparar_reserva arma la propuesta pero NO reserva", async () => {
     const effects: import("../src/lib/tools.ts").Effects = {};
-    const reservar = bookingTools("chat:ia", effects, NOW).find((t) => t.name === "reservar_turno")!;
-    const r = await reservar.run({ fecha: "2026-12-17", hora: "15:00", servicio: "Arreglo de barba", nombre: "Iara" });
+    const before = (await db.select().from(appointments)).length;
+    const preparar = bookingTools("chat:ia", effects, NOW).find((t) => t.name === "preparar_reserva")!;
+    const r = await preparar.run({ fecha: "2026-12-17", hora: "15:00", servicio: "Arreglo de barba", nombre: "Iara" });
     assert.equal(r.ok, true);
-    assert.ok(effects.booked);
-    assert.equal("booking" in r, false); // la IA no ve datos internos
-    assert.equal((await db.select().from(appointments)).length >= 2, true);
+    assert.ok(effects.proposal);
+    assert.equal(effects.booked, undefined);
+    assert.equal("proposal" in r, false); // la IA no ve datos internos
+    assert.equal((await db.select().from(appointments)).length, before);
   });
 });

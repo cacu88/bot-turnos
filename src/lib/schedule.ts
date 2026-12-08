@@ -73,11 +73,11 @@ export async function upcomingFor(chatId: string, now = Date.now()): Promise<Boo
     .orderBy(asc(appointments.startsAt));
 }
 
-export async function book(
-  chatId: string,
-  input: { date: string; time: string; service: string; name: string },
-  now = Date.now(),
-): Promise<Result & { booking?: Booking }> {
+export type BookingInput = { date: string; time: string; service: string; name: string };
+type Checked = { ok: true; name: string; service: { name: string; minutes: number }; startsAt: number } | { ok: false; error: string };
+
+// ¿Se puede reservar esto? Valida todo sin guardar nada (lo usa también la propuesta con botones).
+export async function checkBooking(chatId: string, input: BookingInput, now = Date.now()): Promise<Checked> {
   const name = input.name.trim().slice(0, 40);
   if (!name) return { ok: false, error: "Falta el nombre del cliente" };
   const existing = await upcomingFor(chatId, now);
@@ -90,8 +90,13 @@ export async function book(
   if (!(slots.free as string[]).includes(input.time)) {
     return { ok: false, error: `Las ${input.time} no está libre ese día. Libres: ${(slots.free as string[]).join(", ") || "ninguno"}` };
   }
-  const service = serviceNamed(input.service)!;
-  const startsAt = uyTime(input.date, input.time)!;
+  return { ok: true, name, service: serviceNamed(input.service)!, startsAt: uyTime(input.date, input.time)! };
+}
+
+export async function book(chatId: string, input: BookingInput, now = Date.now()): Promise<Result & { booking?: Booking }> {
+  const checked = await checkBooking(chatId, input, now);
+  if (!checked.ok) return checked;
+  const { name, service, startsAt } = checked;
   try {
     const [row] = await db
       .insert(appointments)

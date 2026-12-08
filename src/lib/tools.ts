@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { Tool } from "./ai.ts";
 import { business } from "./business.ts";
-import { book, cancel, formatUy, freeSlots, upcomingFor, type Booking } from "./schedule.ts";
+import { propose, type Proposal } from "./proposals.ts";
+import { cancel, formatUy, freeSlots, upcomingFor, type Booking } from "./schedule.ts";
 
 // Herramientas de la agenda para la IA. Cada una valida lo que recibe con Zod:
 // la IA puede equivocarse o inventar, así que nunca se le cree a ciegas.
@@ -11,12 +12,12 @@ const date = z.string().describe("Fecha en formato YYYY-MM-DD");
 
 const schemas = {
   consultar_horarios: z.object({ fecha: date, servicio: z.string() }),
-  reservar_turno: z.object({ fecha: date, hora: z.string(), servicio: z.string(), nombre: z.string() }),
+  preparar_reserva: z.object({ fecha: date, hora: z.string(), servicio: z.string(), nombre: z.string() }),
 };
 
-// Lo que pasó en esta conversación (para avisar al dueño y por si la IA falla
-// después de reservar: el bot igual confirma).
-export type Effects = { booked?: Booking; cancelled?: Booking; confirmed?: Booking };
+// Lo que pasó en esta conversación (para avisar al dueño, mostrar la propuesta
+// con botones y por si la IA falla después de cancelar: el bot igual responde).
+export type Effects = { booked?: Booking; cancelled?: Booking; confirmed?: Booking; proposal?: Proposal };
 
 export function bookingTools(chatId: string, effects: Effects, now = Date.now()): Tool[] {
   const bad = (error: z.ZodError) => ({ ok: false, error: `Datos inválidos: ${error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}` });
@@ -35,8 +36,9 @@ export function bookingTools(chatId: string, effects: Effects, now = Date.now())
       },
     },
     {
-      name: "reservar_turno",
-      description: "Reserva el turno. Usala solo cuando el cliente confirmó servicio, fecha, hora y nombre.",
+      name: "preparar_reserva",
+      description:
+        "Le muestra al cliente un resumen del turno con un botón para confirmarlo. NO reserva: el turno se guarda recién cuando el cliente toca el botón. Usala apenas tengas servicio, fecha, hora (de las libres) y nombre.",
       parameters: {
         type: "object",
         properties: {
@@ -48,11 +50,12 @@ export function bookingTools(chatId: string, effects: Effects, now = Date.now())
         required: ["fecha", "hora", "servicio", "nombre"],
       },
       async run(args) {
-        const p = schemas.reservar_turno.safeParse(args);
+        const p = schemas.preparar_reserva.safeParse(args);
         if (!p.success) return bad(p.error);
-        const { booking, ...result } = await book(chatId, { date: p.data.fecha, time: p.data.hora, service: p.data.servicio, name: p.data.nombre }, now);
-        if (booking) effects.booked = booking;
-        return result;
+        const { proposal, ...result } = await propose(chatId, { date: p.data.fecha, time: p.data.hora, service: p.data.servicio, name: p.data.nombre }, now);
+        if (!proposal) return result;
+        effects.proposal = proposal;
+        return { ok: true, mostrado: "El cliente ya ve el resumen con el botón ✅ Reservar. Todavía NO está reservado: no digas que lo está." };
       },
     },
     {
