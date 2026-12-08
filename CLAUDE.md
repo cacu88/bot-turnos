@@ -13,5 +13,5 @@ Bot de Telegram para un negocio chico (turnos). Pieza de portfolio freelance. Ve
 1. ✅ Esqueleto: el bot repite lo que le escriben.
 2. ✅ IA (Gemini) con memoria de la conversación.
 3. ✅ Turnos: horarios libres y reservas (herramientas de la IA), aviso al dueño por mensaje.
-4. Publicación en Vercel + Turso con webhook.
+4. ✅ Publicación en Vercel + Turso con webhook (https://bot-turnos-pearl.vercel.app).
 5. Panel web del dueño; WhatsApp.

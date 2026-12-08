@@ -11,6 +11,14 @@ Proyecto de portfolio. Stack: Next.js + TypeScript, Turso/SQLite + Drizzle, Zod.
 4. Escribile a tu bot en Telegram.
 5. Para recibir los avisos de turnos: mandale `/id` al bot y poné lo que responde en `OWNER_CHAT_ID` (en `.env.local`).
 
+## Publicado
+
+- Página: https://bot-turnos-pearl.vercel.app · Bot: https://t.me/turnos_demo_facu_bot
+- Vercel (región São Paulo) + Turso. Las claves van en Vercel y en `.env.production.local` (no se sube).
+- `npm run prod:migrate`: aplica cambios de la base en Turso (antes de publicar código que los use).
+- `npm run prod:webhook -- https://bot-turnos-pearl.vercel.app`: conecta Telegram con Vercel.
+- Con el bot publicado, `npm run bot:local` no arranca (lo desconectaría de producción): para probar en la Mac usá otro bot de prueba.
+
 ## Cómo está armado
 
 - `src/lib/bot.ts`: el corazón. No sabe de qué canal viene el mensaje. Cada mensaje se contesta una sola vez aunque llegue repetido.
