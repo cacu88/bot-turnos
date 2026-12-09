@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import { blockedDay, dayAgenda, isValidDate, upcomingBlockedDays, weekSummary } from "@/lib/agenda";
 import { business } from "@/lib/business";
 import { formatUy } from "@/lib/schedule";
-import { logout } from "./actions";
 import { AgendaView } from "./agenda-view";
+import { LogoutButton } from "./client";
 import { requireOwner } from "./session";
 
 export const metadata: Metadata = { title: "Panel del dueño", robots: { index: false } };
@@ -16,9 +16,7 @@ export default function PanelPage({ searchParams }: PageProps<"/panel">) {
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-8 p-6">
       <header className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">✂️ {business.name}</h1>
-        <form action={logout}>
-          <button className="text-sm text-zinc-500 hover:underline">Salir</button>
-        </form>
+        <LogoutButton />
       </header>
       <Suspense fallback={<p className="text-zinc-500">Cargando agenda…</p>}>
         <Panel searchParams={searchParams} />

@@ -1,10 +1,16 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { login } from "../actions";
+import { login, type FormState } from "../actions";
 
 export function LoginForm() {
-  const [state, action, pending] = useActionState(login, undefined);
+  // Al entrar se carga /panel de cero (no la copia que el navegador guardó sin sesión).
+  const [state, action, pending] = useActionState(async (prev: FormState, data: FormData) => {
+    const result = await login(prev, data);
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a propósito: router.push reusaría la copia vieja
+    if (result?.ok) window.location.assign("/panel");
+    return result;
+  }, undefined);
   const [visible, setVisible] = useState(false);
   const error = state?.error;
   return (
@@ -39,8 +45,8 @@ export function LoginForm() {
           {error}
         </p>
       )}
-      <button disabled={pending} className="mt-1 rounded-lg bg-zinc-900 px-4 py-2.5 font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-zinc-900">
-        {pending ? "Entrando…" : "Entrar"}
+      <button disabled={pending || state?.ok} className="mt-1 rounded-lg bg-zinc-900 px-4 py-2.5 font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-zinc-900">
+        {pending || state?.ok ? "Entrando…" : "Entrar"}
       </button>
     </form>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { blockDayAction } from "./actions";
+import { blockDayAction, logout } from "./actions";
 
 // Botón que pide confirmación antes de mandar el formulario (ej: cancelar un turno).
 export function ConfirmButton({ message, children, className, demo }: { message: string; children: React.ReactNode; className?: string; demo?: boolean }) {
@@ -50,5 +50,20 @@ export function BlockDayForm({ minDate, demo = false }: { minDate: string; demo?
       {state?.error && <p className="w-full text-sm text-red-600">{state.error}</p>}
       {state?.notice && <p className="w-full text-sm text-zinc-600 dark:text-zinc-300">{state.notice}</p>}
     </form>
+  );
+}
+
+// Sale y carga el login de cero (no queda la agenda en memoria para el botón "atrás").
+export function LogoutButton() {
+  return (
+    <button
+      onClick={async () => {
+        await logout();
+        window.location.replace("/panel/login");
+      }}
+      className="text-sm text-zinc-500 hover:underline"
+    >
+      Salir
+    </button>
   );
 }

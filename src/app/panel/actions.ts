@@ -8,7 +8,7 @@ import { clientIp, createSession, LOCK_MINUTES, loginLocked, panelPassword, pass
 import { sendMessage } from "@/lib/telegram";
 import { requireOwner } from "./session";
 
-export type FormState = { error?: string; notice?: string } | undefined;
+export type FormState = { error?: string; notice?: string; ok?: boolean } | undefined;
 
 export async function login(_prev: FormState, formData: FormData): Promise<FormState> {
   const password = panelPassword();
@@ -27,12 +27,14 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
     path: "/panel",
     maxAge: SESSION_DAYS * 24 * 3600,
   });
-  redirect("/panel");
+  // Sin redirect(): el navegador pudo guardar "/panel → login" antes de entrar y lo
+  // reusaría. El formulario carga /panel de cero (ver login-form.tsx).
+  return { ok: true };
 }
 
+// Igual que el login: el botón carga la página de cero, así no queda la agenda en memoria.
 export async function logout(): Promise<void> {
   (await cookies()).delete({ name: SESSION_COOKIE, path: "/panel" });
-  redirect("/panel/login");
 }
 
 // Después de cancelar se vuelve al mismo día con un código (no texto libre en la URL):
