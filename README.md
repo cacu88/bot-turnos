@@ -68,6 +68,10 @@ Tests: `npm test` (logic, with a throwaway database) and `npm run test:e2e` (own
 
 - WhatsApp channel
 
+## License
+
+© 2026 Facundo Sevrini. All rights reserved. The code is public as a portfolio piece: you can read it and run it locally to evaluate it, but you may not copy, reuse or sell it without written permission. See [LICENSE](LICENSE). Want it for your business? Get in touch.
+
 ---
 
 Built by Facundo Sevrini. Available for custom chatbots and automations for small businesses.
