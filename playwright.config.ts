@@ -31,6 +31,7 @@ export default defineConfig({
       DATABASE_AUTH_TOKEN: "",
       PANEL_PASSWORD,
       TELEGRAM_BOT_TOKEN: "", // sin Telegram: los avisos fallan a propósito (y no sale nada real)
+      TELEGRAM_BOT_USERNAME: "bot_de_prueba", // solo para que la landing muestre sus botones
       GEMINI_API_KEY: "",
       OWNER_CHAT_ID: "",
     },
