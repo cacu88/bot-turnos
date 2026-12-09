@@ -52,3 +52,10 @@ test("del login se puede ir al panel de ejemplo", async ({ page }) => {
   await page.getByRole("link", { name: "Ver panel de ejemplo" }).click();
   await expect(page).toHaveURL(/\/panel\/demo$/);
 });
+
+test("la política de privacidad se llega desde el pie de la landing", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Privacidad" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Política de privacidad");
+  await expect(page.getByText("Las conversaciones se borran solas a los 30 días.")).toBeVisible();
+});
