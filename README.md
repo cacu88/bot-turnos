@@ -1,9 +1,9 @@
-# AI Booking Assistant for Small Businesses (Telegram)
+# AI Booking Assistant for Small Businesses (WhatsApp & Telegram)
 
 A chat assistant that answers customer questions and books appointments 24/7, in natural language.
 Built for a demo barbershop, but the business data lives in a single file, so it can be adapted to any appointment-based business (salons, clinics, studios, tutors).
 
-**Try it live:** [@turnos_demo_facu_bot](https://t.me/turnos_demo_facu_bot) on Telegram · [Landing page](https://bot-turnos-pearl.vercel.app) · [Owner panel demo](https://bot-turnos-pearl.vercel.app/panel/demo) (made-up data, read-only)
+**Try it live:** [@turnos_demo_facu_bot](https://t.me/turnos_demo_facu_bot) on Telegram · [Landing page](https://bot-turnos-pearl.vercel.app) · [Owner panel demo](https://bot-turnos-pearl.vercel.app/panel/demo) (made-up data, read-only). WhatsApp runs on a Meta test number (it only answers registered phones), so its live demo is on request.
 (The demo speaks Spanish, as it targets businesses in Uruguay/Argentina.)
 
 ## What it does
@@ -18,17 +18,17 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 - **Protects the free AI quota**: per-customer limits (10/min, 30/day) plus a bot-wide cap of 500 AI messages per 24 hours, with a fixed reply beyond that.
 - **Alerts the owner** on Telegram when something breaks (unexpected AI errors, failed reminders, bot-wide cap reached), at most once per hour per problem.
 - **Works on Telegram and WhatsApp** (official Meta Cloud API). The core doesn't know which channel a message came from; each customer gets answered on their own channel. WhatsApp only allows free messages within 24 hours of the customer's last message, so day-before reminders stay on Telegram and WhatsApp customers are told to write if they can't make it.
-- **Owner web panel** (`/panel`, password-protected): today's agenda and the next 7 days, who confirmed and estimated revenue, confirm by hand (phone confirmations), cancel an appointment (the customer is notified on Telegram) and block days off (holidays, vacations) so the bot stops offering them.
+- **Owner web panel** (`/panel`, password-protected): today's agenda and the next 7 days, who confirmed and estimated revenue, confirm by hand (phone confirmations), cancel an appointment (the customer is notified on their chat) and block days off (holidays, vacations) so the bot stops offering them.
 
 ## How it's built
 
 - **Next.js + TypeScript** on **Vercel**, with **Turso (SQLite) + Drizzle** as the database and **Zod** for validation.
 - **Gemini** through function calling: the AI decides *when* to check availability or propose a booking, but the code decides *whether* it's valid. Every booking is checked against opening hours, notice time and double-booking, and is only saved when the customer taps the confirm button on a summary written by the code, not by the AI. The AI is never trusted blindly.
-- **Channel-agnostic core** (`src/lib/bot.ts`): Telegram is an adapter. WhatsApp would be another adapter, and the same goes for swapping Gemini for another AI provider.
-- **Reliable webhook**: it acknowledges Telegram right away and processes the message afterwards. Every message is handled exactly once, even if Telegram retries.
+- **Channel-agnostic core** (`src/lib/bot.ts`): Telegram and WhatsApp are adapters (`channels.ts` picks one per chat), and the same goes for swapping Gemini for another AI provider.
+- **Reliable webhook**: it acknowledges Telegram/Meta right away and processes the message afterwards. Every message is handled exactly once, even if the platform retries.
 - **Abuse protection**: each chat can send up to 10 messages per minute and 100 per day. Past that, the bot replies with a fixed message and the AI is not called, so one user can't burn the AI quota for everyone.
 - **Graceful degradation**: if the AI model is overloaded, it falls back to a lighter model, and if that fails too, it asks the customer to try again in a minute.
-- No SDKs: Telegram and Gemini are called with plain `fetch`. Automated tests use `node:test`.
+- No SDKs: Telegram, WhatsApp and Gemini are called with plain `fetch`. Automated tests use `node:test`.
 
 | File | Role |
 | --- | --- |

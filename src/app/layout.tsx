@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Bot de turnos con IA",
-  description: "Asistente de Telegram que responde consultas y reserva turnos.",
+  description: "Asistente con IA que responde consultas y reserva turnos por WhatsApp y Telegram.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

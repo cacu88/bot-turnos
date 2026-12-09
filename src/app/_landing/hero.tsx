@@ -16,7 +16,7 @@ export function Hero({ telegram }: { telegram?: string }) {
           </h1>
           <p className="text-lg text-zinc-600 sm:text-xl dark:text-zinc-300">
             Un bot que contesta consultas, ofrece horarios libres y agenda
-            turnos por chat. Vos solo mirás la agenda.
+            turnos por WhatsApp y Telegram. Vos solo mirás la agenda.
           </p>
           <div className="flex flex-wrap gap-3">
             {telegram && (
@@ -28,6 +28,12 @@ export function Hero({ telegram }: { telegram?: string }) {
               Ver panel de ejemplo
             </ButtonLink>
           </div>
+          {/* El número de prueba de Meta solo responde a 5 teléfonos registrados: no se publica. */}
+          <p className="text-sm text-zinc-500">
+            La demo abierta es por Telegram. Por WhatsApp funciona igual (API
+            oficial de Meta), pero su número de prueba solo atiende teléfonos
+            registrados.
+          </p>
         </div>
 
         <div className="flex flex-col items-center gap-3 lg:col-span-6">

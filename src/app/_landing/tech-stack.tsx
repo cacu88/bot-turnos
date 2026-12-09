@@ -7,12 +7,12 @@ const STACK = [
     "Gemini consulta la agenda real; nunca inventa horarios.",
   ],
   [
-    "Next.js + Vercel",
-    "Webhook que responde al instante, recordatorios con cron.",
+    "WhatsApp y Telegram",
+    "API oficial de Meta y de Telegram; el mismo núcleo atiende los dos canales.",
   ],
   [
-    "Base Turso (SQLite)",
-    "Cada mensaje se procesa una sola vez; sin turnos duplicados.",
+    "Next.js + Vercel + Turso",
+    "Webhooks que responden al instante; cada mensaje se procesa una sola vez.",
   ],
   ["Seguro", "Límite de mensajes por cliente y panel con contraseña."],
 ] as const;

@@ -5,7 +5,7 @@ const FACTS = [
   ["⚡", "Responde al instante, 24/7"],
   ["✅", "Reserva solo con un toque del cliente"],
   ["⏰", "Recordatorio automático el día anterior"],
-  ["💬", "Telegram hoy, WhatsApp también"],
+  ["💬", "Por WhatsApp y Telegram"],
 ] as const;
 
 export function FactStrip() {
