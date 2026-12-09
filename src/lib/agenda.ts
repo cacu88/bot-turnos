@@ -11,7 +11,9 @@ import { formatUy, uyTime, type Booking } from "./schedule.ts";
 const DAY = 24 * 3_600_000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export type AgendaItem = Booking & { time: string; confirmed: boolean };
+export type AgendaItem = Booking & { time: string; confirmed: boolean; price: number };
+
+const priceOf = (service: string) => business.services.find((s) => s.name === service)?.price ?? 0;
 
 // "2026-12-10" + 1 → "2026-12-11" (en hora de Uruguay). null si la fecha no existe.
 export function addDays(date: string, days: number): string | null {
@@ -39,6 +41,7 @@ export async function dayAgenda(date: string): Promise<AgendaItem[]> {
     customerName: a.customerName,
     time: formatUy(a.startsAt).time,
     confirmed: a.confirmedAt !== null,
+    price: priceOf(a.service),
   }));
 }
 
@@ -46,12 +49,22 @@ const shortWeekday = new Intl.DateTimeFormat("es-UY", { timeZone: "America/Monte
 
 // Números del día para el dueño: cuántos turnos, cuántos confirmaron y cuánto factura si vienen todos.
 export function dayStats(items: AgendaItem[]) {
-  const price = (service: string) => business.services.find((s) => s.name === service)?.price ?? 0;
   return {
     total: items.length,
     confirmed: items.filter((a) => a.confirmed).length,
-    revenue: items.reduce((sum, a) => sum + price(a.service), 0),
+    revenue: items.reduce((sum, a) => sum + a.price, 0),
   };
+}
+
+// El dueño marca un turno como confirmado (ej: el cliente le avisó por teléfono).
+// Solo turnos activos que todavía no empezaron; confirmar dos veces no cambia nada.
+export async function confirmByOwner(id: number, now = Date.now()): Promise<boolean> {
+  const done = await db
+    .update(appointments)
+    .set({ confirmedAt: now })
+    .where(and(eq(appointments.id, id), isNull(appointments.cancelledAt), isNull(appointments.confirmedAt), gt(appointments.startsAt, now)))
+    .returning({ id: appointments.id });
+  return done.length > 0;
 }
 
 // Resumen de los próximos días: cuántos turnos hay y si está bloqueado (2 consultas en total).

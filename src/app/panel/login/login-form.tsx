@@ -1,25 +1,45 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { login } from "../actions";
 
 export function LoginForm() {
   const [state, action, pending] = useActionState(login, undefined);
+  const [visible, setVisible] = useState(false);
+  const error = state?.error;
   return (
     <form action={action} className="flex flex-col gap-3">
-      <label className="flex flex-col gap-1 text-sm">
+      <label htmlFor="password" className="text-sm font-medium">
         Contraseña
+      </label>
+      <div className="relative">
         <input
+          id="password"
           name="password"
-          type="password"
+          type={visible ? "text" : "password"}
           required
           autoFocus
           autoComplete="current-password"
-          className="rounded-lg border border-zinc-300 px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-900"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "login-error" : undefined}
+          className={`w-full rounded-lg border px-3 py-2.5 pr-12 text-base dark:bg-zinc-900 ${error ? "border-red-500 focus:outline-red-500" : "border-zinc-300 dark:border-zinc-700"}`}
         />
-      </label>
-      {state?.error && <p className="text-sm text-red-600">{state.error}</p>}
-      <button disabled={pending} className="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-zinc-900">
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
+          aria-pressed={visible}
+          className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+        >
+          {visible ? "🙈" : "👁"}
+        </button>
+      </div>
+      {error && (
+        <p id="login-error" role="alert" className="text-sm text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
+      <button disabled={pending} className="mt-1 rounded-lg bg-zinc-900 px-4 py-2.5 font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-zinc-900">
         {pending ? "Entrando…" : "Entrar"}
       </button>
     </form>

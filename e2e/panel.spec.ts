@@ -6,7 +6,7 @@ import { PANEL_PASSWORD } from "./data.ts";
 
 async function login(page: Page) {
   await page.goto("/panel/login");
-  await page.getByLabel("Contraseña").fill(PANEL_PASSWORD);
+  await page.getByLabel("Contraseña", { exact: true }).fill(PANEL_PASSWORD);
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page).toHaveURL(/\/panel$/);
 }
@@ -23,12 +23,31 @@ test("sin login, el panel manda al login y no muestra turnos", async ({ page }) 
   await expect(page.getByText("Ana")).toHaveCount(0);
 });
 
-test("contraseña incorrecta: avisa y no entra", async ({ page }) => {
+test("contraseña incorrecta: avisa, marca el campo y no entra", async ({ page }) => {
   await page.goto("/panel/login");
-  await page.getByLabel("Contraseña").fill("no-es-la-clave");
+  const field = page.getByLabel("Contraseña", { exact: true });
+  await field.fill("no-es-la-clave");
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByText("Contraseña incorrecta.")).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Contraseña incorrecta." })).toBeVisible();
+  await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(page).toHaveURL(/\/panel\/login$/);
+});
+
+test("el ojo muestra y oculta la contraseña", async ({ page }) => {
+  await page.goto("/panel/login");
+  const field = page.getByLabel("Contraseña", { exact: true });
+  await field.fill("secreta");
+  await expect(field).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Mostrar contraseña" }).click();
+  await expect(field).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Ocultar contraseña" }).click();
+  await expect(field).toHaveAttribute("type", "password");
+});
+
+test("'Volver al sitio' lleva a la página principal", async ({ page }) => {
+  await page.goto("/panel/login");
+  await page.getByRole("link", { name: "← Volver al sitio" }).click();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("entra y ve la agenda de mañana con quién confirmó", async ({ page }) => {
@@ -39,12 +58,25 @@ test("entra y ve la agenda de mañana con quién confirmó", async ({ page }) =>
   await expect(ana).toContainText("10:00");
   await expect(ana).toContainText("Confirmado");
   await expect(page.getByRole("listitem").filter({ hasText: "Beto" })).toContainText("Sin confirmar");
+  await expect(ana).toContainText("$U 450");
+  await expect(ana.getByRole("button", { name: "Confirmar" })).toHaveCount(0); // ya confirmó
   // Números del día: 2 cortes de $U 450, 1 confirmado.
   await expect(page.getByText("1/2")).toBeVisible();
   await expect(page.getByText("$U 900")).toBeVisible();
   await page.screenshot({ path: "test-results/panel-manana.png", fullPage: true });
   await page.getByRole("link", { name: "Volver a hoy" }).click();
   await expect(page.getByRole("heading", { name: /^Hoy, / })).toBeVisible();
+});
+
+test("confirmar un turno a mano (el cliente avisó por teléfono)", async ({ page }) => {
+  await login(page);
+  await goToTomorrow(page);
+  const beto = page.getByRole("listitem").filter({ hasText: "Beto" });
+  await beto.getByRole("button", { name: "Confirmar" }).click();
+  await expect(page.getByRole("status")).toHaveText("Turno marcado como confirmado.");
+  await expect(beto).toContainText("Confirmado");
+  await expect(beto.getByRole("button", { name: "Confirmar" })).toHaveCount(0);
+  await expect(page.getByText("2/2")).toBeVisible();
 });
 
 test("cancelar pide confirmación: si dice que no, no pasa nada", async ({ page }) => {

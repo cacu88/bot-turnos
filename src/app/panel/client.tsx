@@ -23,7 +23,7 @@ export function BlockDayForm({ minDate }: { minDate: string }) {
   const input = "rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900";
   return (
     <form action={action} className="flex flex-wrap items-end gap-2">
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex w-full flex-col gap-1 text-sm sm:w-auto">
         Día
         <input name="date" type="date" required min={minDate} className={input} />
       </label>

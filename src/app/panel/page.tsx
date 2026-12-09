@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { addDays, blockedDay, dayAgenda, dayStats, isValidDate, upcomingBlockedDays, weekSummary } from "@/lib/agenda";
 import { business } from "@/lib/business";
 import { formatUy, uyTime } from "@/lib/schedule";
-import { cancelAppointment, logout, unblockDayAction } from "./actions";
+import { cancelAppointment, confirmAppointment, logout, unblockDayAction } from "./actions";
 import { BlockDayForm, ConfirmButton } from "./client";
 import { requireOwner } from "./session";
 
@@ -45,6 +45,8 @@ const NOTICES: Record<string, { text: string; ok: boolean }> = {
   cancelado: { text: "Turno cancelado. Se le avisó al cliente por Telegram.", ok: true },
   "sin-aviso": { text: "Turno cancelado, pero no se le pudo avisar al cliente por Telegram: avisale vos.", ok: false },
   "no-cancelado": { text: "No se canceló: el turno ya estaba cancelado o ya empezó.", ok: false },
+  confirmado: { text: "Turno marcado como confirmado.", ok: true },
+  "no-confirmado": { text: "No se pudo confirmar: el turno ya estaba confirmado, cancelado o ya empezó.", ok: false },
 };
 
 async function Panel({ searchParams }: { searchParams: PageProps<"/panel">["searchParams"] }) {
@@ -116,19 +118,32 @@ async function Panel({ searchParams }: { searchParams: PageProps<"/panel">["sear
                       {a.confirmed ? "Confirmado" : "Sin confirmar"}
                     </span>
                   </div>
-                  <p className="truncate text-sm text-zinc-500">{a.service}</p>
+                  <p className="truncate text-sm text-zinc-500">
+                    {a.service} · $U {a.price.toLocaleString("es-UY")}
+                  </p>
                 </div>
                 {a.startsAt > now && (
+                  <div className="flex shrink-0 flex-col items-stretch gap-1.5">
+                  {!a.confirmed && (
+                    <form action={confirmAppointment}>
+                      <input type="hidden" name="id" value={a.id} />
+                      <input type="hidden" name="day" value={day} />
+                      <button className="w-full rounded-lg bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200">
+                        Confirmar
+                      </button>
+                    </form>
+                  )}
                   <form action={cancelAppointment}>
                     <input type="hidden" name="id" value={a.id} />
                     <input type="hidden" name="day" value={day} />
                     <ConfirmButton
                       message={`¿Cancelar el turno de ${a.customerName} a las ${a.time}? Se le avisa por Telegram.`}
-                      className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-600 hover:border-red-300 hover:text-red-600 dark:border-zinc-700 dark:text-zinc-300"
+                      className="w-full rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-600 hover:border-red-300 hover:text-red-600 dark:border-zinc-700 dark:text-zinc-300"
                     >
                       Cancelar
                     </ConfirmButton>
                   </form>
+                  </div>
                 )}
               </li>
             ))}

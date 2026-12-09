@@ -1,13 +1,24 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { business } from "@/lib/business";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Panel del dueño · Entrar", robots: { index: false } };
 
 export default function LoginPage() {
   return (
-    <main className="mx-auto flex min-h-full w-full max-w-sm flex-col justify-center gap-6 p-8">
-      <h1 className="text-2xl font-semibold">🔒 Panel del dueño</h1>
-      <LoginForm />
+    <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
+      <div className="flex w-full max-w-sm flex-col gap-6 rounded-2xl border border-zinc-200 p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="flex flex-col gap-1">
+          <p className="text-sm font-medium text-zinc-500">Panel del dueño</p>
+          <h1 className="text-2xl font-semibold">✂️ {business.name}</h1>
+          <p className="text-sm text-zinc-500">Ingresá para ver tu agenda.</p>
+        </div>
+        <LoginForm />
+      </div>
+      <Link href="/" className="text-sm text-zinc-500 hover:underline">
+        ← Volver al sitio
+      </Link>
     </main>
   );
 }

@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { blockDay, cancelByOwner, isValidDate, unblockDay } from "@/lib/agenda";
+import { blockDay, cancelByOwner, confirmByOwner, isValidDate, unblockDay } from "@/lib/agenda";
 import { clientIp, createSession, LOCK_MINUTES, loginLocked, panelPassword, passwordMatches, recordLoginFailure, SESSION_COOKIE, SESSION_DAYS } from "@/lib/panel-auth";
 import { sendMessage } from "@/lib/telegram";
 import { requireOwner } from "./session";
@@ -44,6 +44,14 @@ export async function cancelAppointment(formData: FormData): Promise<void> {
   const result = Number.isInteger(id) && id > 0 ? await cancelByOwner(id, sendMessage) : { ok: false, notified: false };
   const code = !result.ok ? "no-cancelado" : result.notified ? "cancelado" : "sin-aviso";
   redirect(`/panel?${new URLSearchParams({ ...(isValidDate(day) && { dia: day }), aviso: code })}`);
+}
+
+export async function confirmAppointment(formData: FormData): Promise<void> {
+  await requireOwner();
+  const id = Number(formData.get("id"));
+  const day = String(formData.get("day") ?? "");
+  const ok = Number.isInteger(id) && id > 0 && (await confirmByOwner(id));
+  redirect(`/panel?${new URLSearchParams({ ...(isValidDate(day) && { dia: day }), aviso: ok ? "confirmado" : "no-confirmado" })}`);
 }
 
 export async function blockDayAction(_prev: FormState, formData: FormData): Promise<FormState> {

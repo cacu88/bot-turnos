@@ -150,6 +150,26 @@ describe("agenda del dueño", () => {
   });
 });
 
+describe("el dueño confirma un turno a mano", () => {
+  test("marca confirmado una sola vez", async () => {
+    const a = await appointment("telegram:60", "2026-12-12", "10:00");
+    assert.equal(await agenda.confirmByOwner(a.id, NOW), true);
+    assert.equal(await agenda.confirmByOwner(a.id, NOW + 1), false);
+    assert.equal((await agenda.dayAgenda("2026-12-12"))[0].confirmed, true);
+  });
+
+  test("no confirma turnos cancelados, ya empezados o inexistentes", async () => {
+    const cancelled = await appointment("telegram:61", "2026-12-12", "10:00", { cancelledAt: NOW });
+    const started = await appointment("telegram:62", "2026-12-10", "08:00");
+    for (const id of [cancelled.id, started.id, 99999]) assert.equal(await agenda.confirmByOwner(id, NOW), false);
+  });
+
+  test("cada turno trae su precio", async () => {
+    await appointment("telegram:63", "2026-12-12", "10:00", { service: "Arreglo de barba" });
+    assert.equal((await agenda.dayAgenda("2026-12-12"))[0].price, 300);
+  });
+});
+
 describe("el dueño cancela un turno", () => {
   test("libera el horario y le avisa al cliente (queda en la charla)", async () => {
     const a = await appointment("telegram:50", "2026-12-12", "10:00");
