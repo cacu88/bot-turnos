@@ -122,6 +122,16 @@ describe("recordatorios", () => {
     assert.equal(answer.effects.cancelled?.id, a.id);
   });
 
+  test("a quien no se le puede escribir primero (WhatsApp) no se le manda ni se marca", async () => {
+    const wa = await appointment("whatsapp:59899111222", "2026-12-11", "10:00");
+    await appointment("telegram:9", "2026-12-11", "11:00");
+    const result = await sendReminders(send, NOW, { canReach: (chatId) => !chatId.startsWith("whatsapp:") });
+    assert.deepEqual(result, { sent: 1, failed: 0 });
+    assert.deepEqual(sent.map((m) => m.chatId), ["telegram:9"]);
+    const [row] = await db.select().from(appointments).where(eq(appointments.id, wa.id));
+    assert.equal(row.reminderSentAt, null);
+  });
+
   test("el recordatorio queda en la charla (para que la IA entienda si contestan escribiendo)", async () => {
     await appointment("telegram:77", "2026-12-11", "10:00");
     await sendReminders(send, NOW);

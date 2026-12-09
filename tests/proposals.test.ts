@@ -32,6 +32,20 @@ beforeEach(async () => {
   await db.delete(pendingBookings);
 });
 
+describe("reserva por WhatsApp", () => {
+  test("al reservar avisa que no hay recordatorio (el bot no puede escribir primero)", async () => {
+    const id = await proposalId("whatsapp:59899111222");
+    const r = await answerProposal("whatsapp:59899111222", `book:${id}`, NOW);
+    assert.match(r.reply, /^¡Listo! Tu turno quedó reservado/);
+    assert.match(r.reply, /Si al final no podés venir, escribime/);
+  });
+
+  test("por Telegram no hace falta (le llega el recordatorio)", async () => {
+    const id = await proposalId("telegram:1");
+    assert.doesNotMatch((await answerProposal("telegram:1", `book:${id}`, NOW)).reply, /escribime/);
+  });
+});
+
 describe("propuesta", () => {
   test("valida igual que una reserva: horario ocupado o inventado → error, sin propuesta", async () => {
     await book("telegram:otro", sat11, NOW);

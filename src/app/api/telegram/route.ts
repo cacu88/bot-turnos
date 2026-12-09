@@ -1,7 +1,8 @@
 import { after } from "next/server";
 import { alertOwner } from "@/lib/alerts";
 import { handleIncoming } from "@/lib/bot";
-import { ackButton, clearButtons, isFromTelegram, parseUpdate, sendMessage, sendTyping } from "@/lib/telegram";
+import { sendToChat } from "@/lib/channels";
+import { ackButton, clearButtons, isFromTelegram, parseUpdate, sendTyping } from "@/lib/telegram";
 
 // Telegram llama acá con cada mensaje nuevo (webhook).
 // Se le contesta "recibido" enseguida y el mensaje se procesa después (after):
@@ -18,11 +19,11 @@ export async function POST(request: Request) {
     after(async () => {
       if (msg.action) await ackButton(body);
       try {
-        await handleIncoming(msg, sendMessage, { typing: sendTyping });
+        await handleIncoming(msg, sendToChat, { typing: sendTyping });
         if (msg.action) await clearButtons(body);
       } catch (error) {
         console.error("Error procesando mensaje", msg.id, error);
-        await alertOwner(sendMessage, "bot-error", "Falló el procesamiento de un mensaje: puede que un cliente no haya recibido respuesta. Revisá los logs de Vercel.");
+        await alertOwner(sendToChat, "bot-error", "Falló el procesamiento de un mensaje: puede que un cliente no haya recibido respuesta. Revisá los logs de Vercel.");
       }
     });
   }

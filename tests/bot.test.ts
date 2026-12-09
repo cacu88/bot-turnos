@@ -178,7 +178,7 @@ describe("atajos del saludo y 'escribiendo…'", () => {
     assert.equal(aiCalls, 0);
   });
 
-  test("💈 Precios y horarios: datos fijos del negocio, sin IA", async () => {
+  test("💈 Precios e info: datos fijos del negocio, sin IA", async () => {
     sent.length = 0;
     let aiCalls = 0;
     await handleIncoming(press(801, 80, "menu:info"), send, { ai: () => async () => (aiCalls++, "x") });

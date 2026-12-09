@@ -7,6 +7,7 @@ import { uyTime } from "./schedule.ts";
 // el demo siempre se ve igual de completo y nunca queda viejo.
 
 type Slot = [time: string, name: string, service: number, confirmed: boolean];
+const channelFor = (i: number) => (i % 3 === 1 ? "Telegram" : "WhatsApp"); // mezcla de los dos canales
 
 const DAYS: Slot[][] = [
   [["10:00", "Martín", 0, true], ["11:00", "Lucía", 2, true], ["12:30", "Santiago", 1, false], ["15:00", "Camila", 0, true], ["17:30", "Joaquín", 1, false]],
@@ -43,6 +44,7 @@ export function demoAgenda(date: string, today: string): AgendaItem[] {
       time,
       confirmed,
       price: service.price,
+      channel: channelFor(i),
     };
   });
 }

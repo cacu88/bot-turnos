@@ -26,7 +26,7 @@ export function AppointmentRow({
           <StatusBadge confirmed={a.confirmed} />
         </div>
         <p className="truncate text-sm text-zinc-500">
-          {a.service} · $U {a.price.toLocaleString("es-UY")}
+          {a.service} · $U {a.price.toLocaleString("es-UY")} · {a.channel}
         </p>
       </div>
       {a.startsAt > now && (
@@ -46,7 +46,7 @@ export function AppointmentRow({
             <Hidden id={a.id} day={day} />
             <ConfirmButton
               demo={demo}
-              message={`¿Cancelar el turno de ${a.customerName} a las ${a.time}? Se le avisa por Telegram.`}
+              message={`¿Cancelar el turno de ${a.customerName} a las ${a.time}? ${CANCEL_NOTICE[a.channel]}`}
               className="w-full rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-600 hover:border-red-300 hover:text-red-600 dark:border-zinc-700 dark:text-zinc-300"
             >
               Cancelar
@@ -57,6 +57,12 @@ export function AppointmentRow({
     </li>
   );
 }
+
+// WhatsApp solo deja escribirle a quien escribió en las últimas 24 horas (sin pagar).
+const CANCEL_NOTICE = {
+  Telegram: "Se le avisa por Telegram.",
+  WhatsApp: "Se le intenta avisar por WhatsApp (solo llega si te escribió en las últimas 24 horas).",
+};
 
 // Qué turno y a qué día volver después de la acción.
 function Hidden({ id, day }: { id: number; day: string }) {

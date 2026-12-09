@@ -82,7 +82,7 @@ function welcome(name: string | null): string {
 // Atajos del saludo: el cliente arranca sin tener que escribir.
 export const MENU: Button[] = [
   { text: "📅 Sacar turno", action: "menu:turno" },
-  { text: "💈 Precios y horarios", action: "menu:info" },
+  { text: "💈 Precios e info", action: "menu:info" },
   { text: "🔎 Mi turno", action: "menu:mine" },
 ];
 const MENU_BOOK_TEXT = "Quiero sacar un turno"; // "Sacar turno" sigue como si lo hubiera escrito
@@ -94,7 +94,7 @@ export function infoText(): string {
 
 // Atajos que se contestan sin IA (datos fijos o de la base).
 async function answerMenu(chatId: string, action: string, now: number): Promise<{ label: string; reply: string; effects: Effects }> {
-  if (action === "menu:info") return { label: "💈 Precios y horarios", reply: infoText(), effects: {} };
+  if (action === "menu:info") return { label: "💈 Precios e info", reply: infoText(), effects: {} };
   const [next] = await upcomingFor(chatId, now);
   const reply = next
     ? `Tenés turno de ${next.service} el ${when(next)}, a nombre de ${next.customerName}. Si querés cancelarlo, decime.`

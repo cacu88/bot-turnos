@@ -1,7 +1,8 @@
-import { and, asc, eq, gt, gte, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNull, lt } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { appointments, blockedDays, messages } from "../db/schema.ts";
 import type { Send } from "./bot.ts";
+import { canStartChat, FREE_REPLY_WINDOW_MS } from "./channels.ts";
 import { business } from "./business.ts";
 import { formatUy, uyTime, type Booking } from "./schedule.ts";
 
@@ -11,7 +12,11 @@ import { formatUy, uyTime, type Booking } from "./schedule.ts";
 const DAY = 24 * 3_600_000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export type AgendaItem = Booking & { time: string; confirmed: boolean; price: number };
+export type Channel = "Telegram" | "WhatsApp";
+export type AgendaItem = Booking & { time: string; confirmed: boolean; price: number; channel: Channel };
+
+// Por dónde reservó el cliente (sale del prefijo del chat: "whatsapp:...", "telegram:...").
+export const channelOf = (chatId: string): Channel => (chatId.startsWith("whatsapp:") ? "WhatsApp" : "Telegram");
 
 const priceOf = (service: string) => business.services.find((s) => s.name === service)?.price ?? 0;
 
@@ -42,6 +47,7 @@ export async function dayAgenda(date: string): Promise<AgendaItem[]> {
     time: formatUy(a.startsAt).time,
     confirmed: a.confirmedAt !== null,
     price: priceOf(a.service),
+    channel: channelOf(a.chatId),
   }));
 }
 
@@ -119,6 +125,7 @@ export async function cancelByOwner(id: number, send: Send, now = Date.now()): P
     .returning();
   if (!a) return { ok: false, notified: false };
   const { long, time } = formatUy(a.startsAt);
+  if (!(await canReachNow(a.chatId, now))) return { ok: true, notified: false };
   const text = `Hola ${a.customerName}, te aviso que tuvimos que cancelar tu turno de ${a.service} del ${long} a las ${time} 🙏 Perdón por las molestias. Si querés, escribime y te busco otro horario.`;
   try {
     await send(a.chatId, text);
@@ -132,6 +139,19 @@ export async function cancelByOwner(id: number, send: Send, now = Date.now()): P
     .values({ chatId: a.chatId, role: "bot", text, createdAt: now })
     .catch((error) => console.error("No se pudo guardar el aviso en la charla", a.id, error));
   return { ok: true, notified: true };
+}
+
+// En WhatsApp solo se le puede escribir gratis a quien escribió en las últimas 24 horas.
+// Se mira antes de mandar: Meta acepta el envío igual y recién después avisa que no lo entregó.
+async function canReachNow(chatId: string, now: number): Promise<boolean> {
+  if (canStartChat(chatId)) return true;
+  const [last] = await db
+    .select({ at: messages.createdAt })
+    .from(messages)
+    .where(and(eq(messages.chatId, chatId), eq(messages.role, "user")))
+    .orderBy(desc(messages.createdAt))
+    .limit(1);
+  return Boolean(last) && now - last.at < FREE_REPLY_WINDOW_MS;
 }
 
 // Devuelve cuántos turnos ya había ese día (el bloqueo no los cancela: lo decide el dueño).

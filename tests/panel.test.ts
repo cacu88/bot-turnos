@@ -168,6 +168,12 @@ describe("el dueño confirma un turno a mano", () => {
     await appointment("telegram:63", "2026-12-12", "10:00", { service: "Arreglo de barba" });
     assert.equal((await agenda.dayAgenda("2026-12-12"))[0].price, 300);
   });
+
+  test("cada turno dice por qué canal reservó", async () => {
+    await appointment("whatsapp:59899111222", "2026-12-12", "11:00");
+    await appointment("telegram:64", "2026-12-12", "12:00");
+    assert.deepEqual((await agenda.dayAgenda("2026-12-12")).map((a) => a.channel), ["WhatsApp", "Telegram"]);
+  });
 });
 
 describe("el dueño cancela un turno", () => {
@@ -197,6 +203,23 @@ describe("el dueño cancela un turno", () => {
     };
     assert.deepEqual(await agenda.cancelByOwner(a.id, broken, NOW), { ok: true, notified: false });
     assert.deepEqual(await agenda.dayAgenda("2026-12-12"), []);
+  });
+
+  test("WhatsApp: solo se avisa si el cliente escribió en las últimas 24 horas (si no, Meta no lo entrega)", async () => {
+    const chat = "whatsapp:59899111222";
+    let calls = 0;
+    const counting = async () => {
+      calls++;
+    };
+    const old = await appointment(chat, "2026-12-12", "10:00");
+    await db.insert(messages).values({ chatId: chat, role: "user", text: "hola", createdAt: NOW - 25 * 3_600_000 });
+    assert.deepEqual(await agenda.cancelByOwner(old.id, counting, NOW), { ok: true, notified: false });
+    assert.equal(calls, 0);
+
+    const recent = await appointment(chat, "2026-12-12", "11:00");
+    await db.insert(messages).values({ chatId: chat, role: "user", text: "gracias", createdAt: NOW - 3_600_000 });
+    assert.deepEqual(await agenda.cancelByOwner(recent.id, counting, NOW), { ok: true, notified: true });
+    assert.equal(calls, 1);
   });
 
   test("un turno que ya empezó no se cancela (lo controla el servidor, no la pantalla)", async () => {

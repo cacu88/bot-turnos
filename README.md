@@ -17,6 +17,7 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 - **Remembers the conversation**, so customers don't have to repeat themselves. Conversations older than 30 days are deleted automatically.
 - **Protects the free AI quota**: per-customer limits (10/min, 30/day) plus a bot-wide cap of 500 AI messages per 24 hours, with a fixed reply beyond that.
 - **Alerts the owner** on Telegram when something breaks (unexpected AI errors, failed reminders, bot-wide cap reached), at most once per hour per problem.
+- **Works on Telegram and WhatsApp** (official Meta Cloud API). The core doesn't know which channel a message came from; each customer gets answered on their own channel. WhatsApp only allows free messages within 24 hours of the customer's last message, so day-before reminders stay on Telegram and WhatsApp customers are told to write if they can't make it.
 - **Owner web panel** (`/panel`, password-protected): today's agenda and the next 7 days, who confirmed and estimated revenue, confirm by hand (phone confirmations), cancel an appointment (the customer is notified on Telegram) and block days off (holidays, vacations) so the bot stops offering them.
 
 ## How it's built
@@ -47,6 +48,8 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 | `src/lib/telegram.ts` | Telegram adapter |
 | `src/app/api/telegram/route.ts` | Production webhook |
 | `src/app/api/reminders/route.ts` | Daily job (Vercel Cron, 18:00 Uruguay time): reminders, then cleanup of old data |
+| `src/lib/whatsapp.ts` / `src/app/api/whatsapp/route.ts` | WhatsApp adapter (Meta Cloud API: signed webhook, text and reply buttons) and its webhook |
+| `src/lib/channels.ts` | Routes each message to Telegram or WhatsApp by chat id; WhatsApp can't start conversations for free |
 | `src/lib/alerts.ts` / `src/lib/cleanup.ts` | Throttled owner alerts / retention rules for old data |
 | `scripts/poll.ts` | Run the bot locally without deploying |
 

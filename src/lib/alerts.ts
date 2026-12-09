@@ -13,7 +13,11 @@ export async function alertOwner(
   send: SendText,
   kind: string,
   text: string,
-  { now = Date.now(), ownerChatId = process.env.OWNER_CHAT_ID }: { now?: number; ownerChatId?: string } = {},
+  {
+    now = Date.now(),
+    ownerChatId = process.env.OWNER_CHAT_ID,
+    everyMs = ALERT_EVERY_MS,
+  }: { now?: number; ownerChatId?: string; everyMs?: number } = {},
 ): Promise<boolean> {
   if (!ownerChatId) return false;
   try {
@@ -21,7 +25,7 @@ export async function alertOwner(
     const claimed = await db
       .insert(ownerAlerts)
       .values({ kind, sentAt: now })
-      .onConflictDoUpdate({ target: ownerAlerts.kind, set: { sentAt: now }, setWhere: lte(ownerAlerts.sentAt, now - ALERT_EVERY_MS) })
+      .onConflictDoUpdate({ target: ownerAlerts.kind, set: { sentAt: now }, setWhere: lte(ownerAlerts.sentAt, now - everyMs) })
       .returning();
     if (claimed.length === 0) return false;
   } catch (error) {

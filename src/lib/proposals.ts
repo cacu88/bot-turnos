@@ -1,4 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
+import { canStartChat } from "./channels.ts";
 import { db } from "../db/index.ts";
 import { pendingBookings } from "../db/schema.ts";
 import type { Button } from "./bot.ts";
@@ -82,7 +83,9 @@ export async function answerProposal(
   }
   effects.booked = booking;
   const { long, time } = formatUy(booking.startsAt);
-  return { label, reply: `¡Listo! Tu turno quedó reservado: ${booking.service} el ${long} a las ${time} ✂️`, effects };
+  // Donde el bot no puede escribir primero (WhatsApp) no va a haber recordatorio: se avisa ahora.
+  const followUp = canStartChat(chatId) ? "" : "\n\nSi al final no podés venir, escribime y lo cancelo.";
+  return { label, reply: `¡Listo! Tu turno quedó reservado: ${booking.service} el ${long} a las ${time} ✂️${followUp}`, effects };
 }
 
 // El horario se ocupó mientras el cliente lo pensaba: le ofrecemos los más cercanos ese día.

@@ -21,6 +21,7 @@ Bot de Telegram para un negocio chico (turnos). Pieza de portfolio freelance. Ve
 8. ✅ Panel del dueño en `/panel` (PANEL_PASSWORD, cookie firmada en `panel-auth.ts`; lógica en `agenda.ts`): agenda del día y 7 días, cancelar con aviso al cliente, bloquear días (`blocked_days`, respetado por `freeSlots`). Cada server action llama a `requireOwner()`. Con cacheComponents: lo que lee cookies va dentro de `<Suspense>` y después de `connection()`.
 9. ✅ Landing de producto (`src/app/page.tsx`, una sección por archivo en `src/app/_landing/`) y panel de ejemplo público `/panel/demo` (datos inventados de `src/lib/demo.ts`, sin login, los botones solo avisan). La vista del panel es compartida (`agenda-view.tsx`, partes en `src/app/panel/_components/`).
    Componentes chicos (filosofía midudev): piezas repetidas en `src/components/ui/` (`buttonClass`/`ButtonLink`, `StatusBadge`, `StatCard`). Las carpetas con "_" son privadas (Next no las hace páginas).
-10. WhatsApp.
+10. 🚧 WhatsApp (API oficial de Meta, etapa 1 gratis: número de prueba, 5 destinatarios). Adaptador `whatsapp.ts` (firma X-Hub-Signature-256 con WHATSAPP_APP_SECRET, botones: máx. 3 y títulos ≤ 20), webhook `/api/whatsapp`, `channels.ts` elige el canal por el prefijo del chat.
+    Regla de Meta: gratis solo dentro de las 24 h desde el último mensaje del cliente (1.000 por mes por número; sin tarjeta no cobra). Las plantillas son pagas: el bot NO le escribe primero a WhatsApp (sin recordatorios; `canStartChat`). Aviso al dueño al llegar a 800 en el mes (`whatsapp-quota.ts`). El dueño sigue recibiendo todo por Telegram.
 
 Bot de prueba: `.env.local` usa @turnos_dev_facu_bot + local.db (no toca producción). Producción: token en Vercel y `.env.production.local`.

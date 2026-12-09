@@ -39,8 +39,11 @@ async function loadPanel(searchParams: PageProps<"/panel">["searchParams"]) {
 
 // Resultado de cancelar (viene como código en la URL: no se muestra texto que venga de afuera).
 const NOTICES: Record<string, { text: string; ok: boolean }> = {
-  cancelado: { text: "Turno cancelado. Se le avisó al cliente por Telegram.", ok: true },
-  "sin-aviso": { text: "Turno cancelado, pero no se le pudo avisar al cliente por Telegram: avisale vos.", ok: false },
+  cancelado: { text: "Turno cancelado. Se le avisó al cliente por chat.", ok: true },
+  "sin-aviso": {
+    text: "Turno cancelado, pero no se le pudo avisar al cliente (por WhatsApp solo llega si te escribió en las últimas 24 horas): avisale vos.",
+    ok: false,
+  },
   "no-cancelado": { text: "No se canceló: el turno ya estaba cancelado o ya empezó.", ok: false },
   confirmado: { text: "Turno marcado como confirmado.", ok: true },
   "no-confirmado": { text: "No se pudo confirmar: el turno ya estaba confirmado, cancelado o ya empezó.", ok: false },

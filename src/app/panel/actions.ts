@@ -5,7 +5,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { blockDay, cancelByOwner, confirmByOwner, isValidDate, unblockDay } from "@/lib/agenda";
 import { clientIp, createSession, LOCK_MINUTES, loginLocked, panelPassword, passwordMatches, recordLoginFailure, SESSION_COOKIE, SESSION_DAYS } from "@/lib/panel-auth";
-import { sendMessage } from "@/lib/telegram";
+import { sendToChat } from "@/lib/channels";
 import { requireOwner } from "./session";
 
 export type FormState = { error?: string; notice?: string; ok?: boolean } | undefined;
@@ -43,7 +43,7 @@ export async function cancelAppointment(formData: FormData): Promise<void> {
   await requireOwner();
   const id = Number(formData.get("id"));
   const day = String(formData.get("day") ?? "");
-  const result = Number.isInteger(id) && id > 0 ? await cancelByOwner(id, sendMessage) : { ok: false, notified: false };
+  const result = Number.isInteger(id) && id > 0 ? await cancelByOwner(id, sendToChat) : { ok: false, notified: false };
   const code = !result.ok ? "no-cancelado" : result.notified ? "cancelado" : "sin-aviso";
   redirect(`/panel?${new URLSearchParams({ ...(isValidDate(day) && { dia: day }), aviso: code })}`);
 }

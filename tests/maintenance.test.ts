@@ -134,6 +134,30 @@ describe("tope de IA entre todos los clientes", () => {
   });
 });
 
+describe("cupo gratis de WhatsApp", () => {
+  test("avisa una sola vez por mes al pasar los 800 mensajes", async () => {
+    const { WHATSAPP_WARN_AT, checkWhatsAppQuota, whatsappSentThisMonth } = await import("../src/lib/whatsapp-quota.ts");
+    const monthStart = Date.UTC(2026, 11, 1);
+    const rows = (n: number, at: number, chat = "whatsapp:59899111222") => Array.from({ length: n }, () => ({ chatId: chat, role: "bot" as const, text: "r", createdAt: at }));
+    await db.insert(messages).values(rows(50, monthStart - 1000)); // mes pasado: no cuenta
+    await db.insert(messages).values(rows(50, NOW, "telegram:1")); // Telegram: no cuenta
+    for (let i = 0; i < WHATSAPP_WARN_AT - 1; i += 100) await db.insert(messages).values(rows(Math.min(100, WHATSAPP_WARN_AT - 1 - i), NOW));
+    assert.equal(await whatsappSentThisMonth(NOW), WHATSAPP_WARN_AT - 1);
+
+    const opts = { ownerChatId: OWNER };
+    process.env.OWNER_CHAT_ID = opts.ownerChatId;
+    await checkWhatsAppQuota(send, NOW);
+    assert.equal(toOwner().length, 0); // todavía no
+
+    await db.insert(messages).values(rows(1, NOW));
+    await checkWhatsAppQuota(send, NOW);
+    await checkWhatsAppQuota(send, NOW + 2 * ALERT_EVERY_MS); // horas después: no repite
+    assert.equal(toOwner().length, 1);
+    assert.match(toOwner()[0].text, /WhatsApp: el bot ya mandó unos 800 de los 1000/);
+    delete process.env.OWNER_CHAT_ID;
+  });
+});
+
 describe("limpieza diaria", () => {
   test("borra lo viejo de cada tabla y deja lo reciente", async () => {
     await Promise.all([db.delete(processedUpdates), db.delete(pendingBookings), db.delete(loginFailures)]);

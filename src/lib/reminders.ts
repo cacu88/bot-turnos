@@ -43,7 +43,8 @@ function tomorrowUy(now: number): string {
 export async function sendReminders(
   send: Send,
   now = Date.now(),
-  { includeRecent = false } = {},
+  // canReach: a quién se le puede escribir primero gratis (en WhatsApp no: ver channels.ts).
+  { includeRecent = false, canReach = () => true }: { includeRecent?: boolean; canReach?: (chatId: string) => boolean } = {},
 ): Promise<{ sent: number; failed: number }> {
   const recentLimit = includeRecent ? now : now - RECENT_BOOKING_HOURS * HOUR;
   const from = uyTime(tomorrowUy(now), "00:00")!;
@@ -63,6 +64,7 @@ export async function sendReminders(
   let sent = 0;
   let failed = 0;
   for (const a of due) {
+    if (!canReach(a.chatId)) continue;
     // Se marca ANTES de mandar: si el cron corre dos veces a la vez, solo uno lo manda.
     const claimed = await db
       .update(appointments)
