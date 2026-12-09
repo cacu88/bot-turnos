@@ -2,6 +2,7 @@ import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { messages, processedUpdates } from "../db/schema.ts";
 import { AiUnavailable, type Ai, type Turn } from "./ai.ts";
+import { alertOwner } from "./alerts.ts";
 import { business, systemPrompt } from "./business.ts";
 import { createGemini } from "./gemini.ts";
 import { answerProposal } from "./proposals.ts";
@@ -26,23 +27,30 @@ export type Send = (chatId: string, text: string, buttons?: Button[]) => Promise
 const MEMORY = 10; // cuántos mensajes de la conversación ve la IA
 export const BUSY_REPLY = "Uy, estoy con mucha demanda en este momento 🙏 ¿Me escribís de nuevo en un minuto?";
 
-// Límite de mensajes por chat: protege el cupo gratis de la IA de alguien que
-// escribe sin parar (una persona o un programa). Pasado el límite no se llama a la IA.
-export const LIMITS = { perMinute: 10, perDay: 100 };
+// Límites de mensajes a la IA: protegen el cupo gratis de alguien que escribe sin
+// parar (una persona o un programa). Pasado el límite no se llama a la IA.
+// allChatsPerDay: entre todos los clientes (por si alguien usa muchas cuentas).
+// perDay es bajo a propósito (sacar un turno lleva 5-10 mensajes): así hacen falta
+// muchas cuentas para llenar el tope global y dejar al bot sin responder.
+export const LIMITS = { perMinute: 10, perDay: 30, allChatsPerDay: 500 };
 export const TOO_FAST_REPLY = "Uy, vas muy rápido 😅 Esperá un minuto y seguimos.";
 export const DAILY_LIMIT_REPLY = `Por hoy llegamos al límite de mensajes 🙏 Si necesitás algo urgente, pasá por el local (${business.address}). ¡Mañana seguimos!`;
+export const BOT_LIMIT_REPLY = `Hoy tuve muchísimas consultas y no puedo responder más por ahora 🙏 Escribime más tarde o pasá por el local (${business.address}).`;
 
-// Cuántos mensajes mandó el cliente en el último minuto y en las últimas 24 horas.
+// Cuántos mensajes mandó el cliente en el último minuto y en las últimas 24 horas,
+// y cuántos llegaron entre todos los clientes en 24 horas.
 // Solo cuentan los que llegaron a la IA (los rechazados no se guardan).
 async function recentCounts(chatId: string, now: number) {
+  const mine = sql`${messages.chatId} = ${chatId}`;
   const [row] = await db
     .select({
-      minute: sql<number>`coalesce(sum(case when ${messages.createdAt} > ${now - 60_000} then 1 else 0 end), 0)`,
-      day: sql<number>`count(*)`,
+      minute: sql<number>`coalesce(sum(case when ${mine} and ${messages.createdAt} > ${now - 60_000} then 1 else 0 end), 0)`,
+      day: sql<number>`coalesce(sum(case when ${mine} then 1 else 0 end), 0)`,
+      all: sql<number>`count(*)`,
     })
     .from(messages)
-    .where(and(eq(messages.chatId, chatId), eq(messages.role, "user"), gt(messages.createdAt, now - 24 * 3_600_000)));
-  return { minute: Number(row.minute), day: Number(row.day) };
+    .where(and(eq(messages.role, "user"), gt(messages.createdAt, now - 24 * 3_600_000)));
+  return { minute: Number(row.minute), day: Number(row.day), all: Number(row.all) };
 }
 
 // La IA por defecto: Gemini con la clave de .env.local (se arma la primera vez que se usa).
@@ -164,13 +172,21 @@ export async function handleIncoming(
       await send(msg.chatId, counts.day >= LIMITS.perDay ? DAILY_LIMIT_REPLY : TOO_FAST_REPLY);
       return "replied"; // no se guarda ni se llama a la IA
     }
+    if (counts.all >= LIMITS.allChatsPerDay) {
+      await send(msg.chatId, BOT_LIMIT_REPLY);
+      await alertOwner(send, "ai-cap", `El bot llegó al tope de ${LIMITS.allChatsPerDay} mensajes a la IA en 24 horas y está respondiendo un mensaje fijo. Si es normal, subí LIMITS.allChatsPerDay; si no, puede ser abuso.`, { now, ownerChatId });
+      return "replied";
+    }
     await db.insert(messages).values({ chatId: msg.chatId, role: "user", text: msg.text, createdAt: now });
     // "Escribiendo…" mientras piensa la IA (si falla, no importa).
     typing?.(msg.chatId).catch(() => {});
     try {
       reply = await ai()(systemPrompt(now), await recentHistory(msg.chatId), bookingTools(msg.chatId, effects, now));
     } catch (error) {
-      if (!(error instanceof AiUnavailable)) console.error("Error de la IA:", error);
+      if (!(error instanceof AiUnavailable)) {
+        console.error("Error de la IA:", error);
+        await alertOwner(send, "ai-error", "La IA dio un error inesperado y el bot respondió \"probá en un minuto\". Revisá los logs de Vercel (puede ser la clave de Gemini o un cambio del modelo).", { now, ownerChatId });
+      }
       if (!effects.proposal && !effects.cancelled) {
         await send(msg.chatId, BUSY_REPLY);
         return "replied"; // no se guarda: no es parte de la charla

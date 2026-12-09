@@ -250,7 +250,7 @@ describe("límite de mensajes por chat", () => {
     assert.equal(aiCalls, 1);
   });
 
-  test("100 en el día: avisa que por hoy no, aunque vaya lento", async () => {
+  test("30 en el día: avisa que por hoy no, aunque vaya lento", async () => {
     await history("telegram:71", LIMITS.perDay, 3_600_000);
     sent.length = 0;
     aiCalls = 0;

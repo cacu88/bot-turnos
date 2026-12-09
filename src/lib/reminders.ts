@@ -16,11 +16,22 @@ const RECENT_BOOKING_HOURS = 2;
 
 const when = (ms: number) => `${formatUy(ms).long} a las ${formatUy(ms).time}`;
 
-export function reminderButtons(id: number): Button[] {
+// Si el turno ya está confirmado (ej: el dueño lo marcó porque el cliente avisó por
+// teléfono), no se le vuelve a preguntar: solo queda la opción de avisar que no va.
+export function reminderButtons(id: number, confirmed = false): Button[] {
+  if (confirmed) return [{ text: "❌ No puedo ir", action: `cancel:${id}` }];
   return [
     { text: "✅ Confirmo", action: `confirm:${id}` },
     { text: "❌ Cancelar", action: `cancel:${id}` },
   ];
+}
+
+export function reminderText(a: { customerName: string; service: string; startsAt: number; confirmedAt: number | null }): string {
+  const greeting = `¡Hola ${a.customerName}! 👋`;
+  const place = `en ${business.name} (${business.address})`;
+  return a.confirmedAt !== null
+    ? `${greeting} Te esperamos mañana, ${when(a.startsAt)}, ${place} para tu ${a.service} ✂️ Si al final no podés venir, avisame con el botón.`
+    : `${greeting} Te recuerdo tu turno de ${a.service} mañana, ${when(a.startsAt)}, ${place}. ¿Nos confirmás si venís?`;
 }
 
 // La fecha de mañana en Uruguay ("2026-12-11").
@@ -61,9 +72,9 @@ export async function sendReminders(
       .returning({ id: appointments.id });
     if (claimed.length === 0) continue;
 
-    const text = `¡Hola ${a.customerName}! 👋 Te recuerdo tu turno de ${a.service} mañana, ${when(a.startsAt)}, en ${business.name} (${business.address}). ¿Nos confirmás si venís?`;
+    const text = reminderText(a);
     try {
-      await send(a.chatId, text, reminderButtons(a.id));
+      await send(a.chatId, text, reminderButtons(a.id, a.confirmedAt !== null));
     } catch (error) {
       // No llegó (ej: el cliente bloqueó el bot): se desmarca para poder reintentar.
       console.error("No se pudo mandar el recordatorio", a.id, error);
@@ -92,7 +103,7 @@ export async function answerButton(
   const match = /^(confirm|cancel):(\d+)$/.exec(action);
   if (!match) return { label: action, reply: "No entendí ese botón 🤔 ¿Me escribís qué necesitás?", effects };
   const [, kind, id] = match;
-  const label = kind === "confirm" ? "✅ Confirmo" : "❌ Cancelar";
+  const label = kind === "confirm" ? "✅ Confirmo" : "❌ Cancelar"; // (el "No puedo ir" también es cancel)
 
   const [a] = await db
     .select()

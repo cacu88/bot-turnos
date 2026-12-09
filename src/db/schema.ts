@@ -18,7 +18,10 @@ export const messages = sqliteTable(
     text: text("text").notNull(),
     createdAt: integer("created_at").notNull(),
   },
-  (t) => [index("messages_chat_idx").on(t.chatId, t.createdAt)],
+  (t) => [
+    index("messages_chat_idx").on(t.chatId, t.createdAt),
+    index("messages_created_idx").on(t.createdAt), // tope global y limpieza diaria
+  ],
 );
 
 // Turnos reservados. Un solo profesional: dos turnos activos no pueden
@@ -78,3 +81,10 @@ export const loginFailures = sqliteTable(
   },
   (t) => [index("login_failures_ip_idx").on(t.ipHash, t.at)],
 );
+
+// Último aviso al dueño de cada tipo de problema ("ai-error", "ai-cap"...):
+// así se le avisa como mucho una vez por hora, no con cada mensaje.
+export const ownerAlerts = sqliteTable("owner_alerts", {
+  kind: text("kind").primaryKey(),
+  sentAt: integer("sent_at").notNull(),
+});

@@ -12,9 +12,11 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 - **Shows real availability** and **books appointments** from a conversation like *"can I get a haircut Saturday afternoon?"*.
 - **Never books without the customer's OK**: before saving, it shows a summary with a **Book / Change** button. The AI can't book on its own.
 - **Lets customers check or cancel** their own appointment.
-- **Sends day-before reminders** with one-tap **Confirm / Cancel** buttons, so no-shows drop and freed slots can be rebooked.
+- **Sends day-before reminders** with one-tap **Confirm / Cancel** buttons, so no-shows drop and freed slots can be rebooked. Appointments already confirmed (e.g. by phone) get a "see you tomorrow" with a single *Can't make it* button instead.
 - **Notifies the owner** on Telegram every time an appointment is booked, confirmed or cancelled.
-- **Remembers the conversation**, so customers don't have to repeat themselves.
+- **Remembers the conversation**, so customers don't have to repeat themselves. Conversations older than 30 days are deleted automatically.
+- **Protects the free AI quota**: per-customer limits (10/min, 30/day) plus a bot-wide cap of 500 AI messages per 24 hours, with a fixed reply beyond that.
+- **Alerts the owner** on Telegram when something breaks (unexpected AI errors, failed reminders, bot-wide cap reached), at most once per hour per problem.
 - **Owner web panel** (`/panel`, password-protected): today's agenda and the next 7 days, who confirmed and estimated revenue, confirm by hand (phone confirmations), cancel an appointment (the customer is notified on Telegram) and block days off (holidays, vacations) so the bot stops offering them.
 
 ## How it's built
@@ -42,7 +44,8 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 | `src/lib/gemini.ts` | Gemini adapter with model fallback |
 | `src/lib/telegram.ts` | Telegram adapter |
 | `src/app/api/telegram/route.ts` | Production webhook |
-| `src/app/api/reminders/route.ts` | Daily reminder job (Vercel Cron, 18:00 Uruguay time) |
+| `src/app/api/reminders/route.ts` | Daily job (Vercel Cron, 18:00 Uruguay time): reminders, then cleanup of old data |
+| `src/lib/alerts.ts` / `src/lib/cleanup.ts` | Throttled owner alerts / retention rules for old data |
 | `scripts/poll.ts` | Run the bot locally without deploying |
 
 ## Run it locally

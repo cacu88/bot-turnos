@@ -110,6 +110,18 @@ describe("recordatorios", () => {
     assert.deepEqual(await sendReminders(send, NOW, { includeRecent: true }), { sent: 1, failed: 0 });
   });
 
+  test("turno ya confirmado (ej: por teléfono): no le pregunta de nuevo, solo ofrece 'No puedo ir'", async () => {
+    const a = await appointment("telegram:8", "2026-12-11", "10:00", { confirmedAt: NOW - HOUR });
+    await sendReminders(send, NOW);
+    assert.match(sent[0].text, /Te esperamos mañana, viernes, 11 de diciembre a las 10:00/);
+    assert.doesNotMatch(sent[0].text, /confirmás/);
+    assert.deepEqual(sent[0].buttons, [{ text: "❌ No puedo ir", action: `cancel:${a.id}` }]);
+    // "No puedo ir" cancela como siempre.
+    const answer = await answerButton("telegram:8", `cancel:${a.id}`, NOW + 1);
+    assert.match(answer.reply, /cancelé tu turno/);
+    assert.equal(answer.effects.cancelled?.id, a.id);
+  });
+
   test("el recordatorio queda en la charla (para que la IA entienda si contestan escribiendo)", async () => {
     await appointment("telegram:77", "2026-12-11", "10:00");
     await sendReminders(send, NOW);

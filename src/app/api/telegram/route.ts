@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { alertOwner } from "@/lib/alerts";
 import { handleIncoming } from "@/lib/bot";
 import { ackButton, clearButtons, isFromTelegram, parseUpdate, sendMessage, sendTyping } from "@/lib/telegram";
 
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
         if (msg.action) await clearButtons(body);
       } catch (error) {
         console.error("Error procesando mensaje", msg.id, error);
+        await alertOwner(sendMessage, "bot-error", "Falló el procesamiento de un mensaje: puede que un cliente no haya recibido respuesta. Revisá los logs de Vercel.");
       }
     });
   }
