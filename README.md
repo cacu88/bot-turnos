@@ -39,7 +39,9 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 | `src/lib/reminders.ts` | Day-before reminders and their buttons |
 | `src/lib/agenda.ts` | Owner actions: agenda, cancel with customer notice, blocked days |
 | `src/lib/panel-auth.ts` | Panel login: signed, expiring session cookie (no auth library) |
-| `src/app/panel/` | Owner panel pages and server actions; `agenda-view.tsx` is shared with the demo |
+| `src/app/panel/` | Owner panel pages and server actions; `agenda-view.tsx` (built from small parts in `_components/`) is shared with the demo |
+| `src/app/_landing/` | Landing page sections, one small component per file |
+| `src/components/ui/` | Reusable UI pieces: button styles, status badge, stat card |
 | `src/lib/demo.ts` | Made-up, deterministic data for the public panel demo (`/panel/demo`, never touches the database) |
 | `src/lib/gemini.ts` | Gemini adapter with model fallback |
 | `src/lib/telegram.ts` | Telegram adapter |

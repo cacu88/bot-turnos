@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass } from "@/components/ui/button";
 import { useActionState } from "react";
 import { blockDayAction, logout } from "./actions";
 
@@ -44,7 +45,7 @@ export function BlockDayForm({ minDate, demo = false }: { minDate: string; demo?
         Motivo (opcional)
         <input name="reason" maxLength={80} placeholder="Feriado, vacaciones…" className={input} />
       </label>
-      <button disabled={pending} className="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-zinc-900">
+      <button disabled={pending} className={buttonClass("dark", "form")}>
         Bloquear
       </button>
       {state?.error && <p className="w-full text-sm text-red-600">{state.error}</p>}

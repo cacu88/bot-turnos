@@ -19,7 +19,8 @@ Bot de Telegram para un negocio chico (turnos). Pieza de portfolio freelance. Ve
 7. ✅ Límite por chat (10/min, 30/día) y global (500 mensajes a la IA en 24 h entre todos), `LIMITS` en bot.ts: pasado eso responde fijo sin llamar a la IA y no guarda el mensaje.
    Avisos al dueño por fallas (`alerts.ts`, tabla `owner_alerts`: uno por hora por tipo; el 503 de Gemini no avisa). El cron diario también borra datos viejos (`cleanup.ts`: charlas 30 días; los turnos no se borran).
 8. ✅ Panel del dueño en `/panel` (PANEL_PASSWORD, cookie firmada en `panel-auth.ts`; lógica en `agenda.ts`): agenda del día y 7 días, cancelar con aviso al cliente, bloquear días (`blocked_days`, respetado por `freeSlots`). Cada server action llama a `requireOwner()`. Con cacheComponents: lo que lee cookies va dentro de `<Suspense>` y después de `connection()`.
-9. ✅ Landing de producto (`src/app/page.tsx`) y panel de ejemplo público `/panel/demo` (datos inventados de `src/lib/demo.ts`, sin login, los botones solo avisan). La vista del panel es compartida (`agenda-view.tsx`).
+9. ✅ Landing de producto (`src/app/page.tsx`, una sección por archivo en `src/app/_landing/`) y panel de ejemplo público `/panel/demo` (datos inventados de `src/lib/demo.ts`, sin login, los botones solo avisan). La vista del panel es compartida (`agenda-view.tsx`, partes en `src/app/panel/_components/`).
+   Componentes chicos (filosofía midudev): piezas repetidas en `src/components/ui/` (`buttonClass`/`ButtonLink`, `StatusBadge`, `StatCard`). Las carpetas con "_" son privadas (Next no las hace páginas).
 10. WhatsApp.
 
 Bot de prueba: `.env.local` usa @turnos_dev_facu_bot + local.db (no toca producción). Producción: token en Vercel y `.env.production.local`.
