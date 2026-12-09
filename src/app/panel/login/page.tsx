@@ -16,6 +16,12 @@ export default function LoginPage() {
         </div>
         <LoginForm />
       </div>
+      <p className="text-sm text-zinc-500">
+        ¿Querés ver cómo es?{" "}
+        <Link href="/panel/demo" className="font-medium text-zinc-900 underline dark:text-white">
+          Ver panel de ejemplo
+        </Link>
+      </p>
       <Link href="/" className="text-sm text-zinc-500 hover:underline">
         ← Volver al sitio
       </Link>

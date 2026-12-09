@@ -3,7 +3,7 @@
 A chat assistant that answers customer questions and books appointments 24/7, in natural language.
 Built for a demo barbershop, but the business data lives in a single file, so it can be adapted to any appointment-based business (salons, clinics, studios, tutors).
 
-**Try it live:** [@turnos_demo_facu_bot](https://t.me/turnos_demo_facu_bot) on Telegram · [Landing page](https://bot-turnos-pearl.vercel.app)
+**Try it live:** [@turnos_demo_facu_bot](https://t.me/turnos_demo_facu_bot) on Telegram · [Landing page](https://bot-turnos-pearl.vercel.app) · [Owner panel demo](https://bot-turnos-pearl.vercel.app/panel/demo) (made-up data, read-only)
 (The demo speaks Spanish, as it targets businesses in Uruguay/Argentina.)
 
 ## What it does
@@ -15,7 +15,7 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 - **Sends day-before reminders** with one-tap **Confirm / Cancel** buttons, so no-shows drop and freed slots can be rebooked.
 - **Notifies the owner** on Telegram every time an appointment is booked, confirmed or cancelled.
 - **Remembers the conversation**, so customers don't have to repeat themselves.
-- **Owner web panel** (`/panel`, password-protected): today's agenda and the next 7 days, who confirmed, cancel an appointment (the customer is notified on Telegram) and block days off (holidays, vacations) so the bot stops offering them.
+- **Owner web panel** (`/panel`, password-protected): today's agenda and the next 7 days, who confirmed and estimated revenue, confirm by hand (phone confirmations), cancel an appointment (the customer is notified on Telegram) and block days off (holidays, vacations) so the bot stops offering them.
 
 ## How it's built
 
@@ -37,7 +37,8 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 | `src/lib/reminders.ts` | Day-before reminders and their buttons |
 | `src/lib/agenda.ts` | Owner actions: agenda, cancel with customer notice, blocked days |
 | `src/lib/panel-auth.ts` | Panel login: signed, expiring session cookie (no auth library) |
-| `src/app/panel/` | Owner panel pages and server actions |
+| `src/app/panel/` | Owner panel pages and server actions; `agenda-view.tsx` is shared with the demo |
+| `src/lib/demo.ts` | Made-up, deterministic data for the public panel demo (`/panel/demo`, never touches the database) |
 | `src/lib/gemini.ts` | Gemini adapter with model fallback |
 | `src/lib/telegram.ts` | Telegram adapter |
 | `src/app/api/telegram/route.ts` | Production webhook |
@@ -54,7 +55,7 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 
 To try the reminders right away: book an appointment for tomorrow, then run `npm run reminders:local -- --now`.
 
-Tests: `npm test` (logic, with a throwaway database) and `npm run test:e2e` (owner panel in a mobile browser with Playwright: login, cancel with confirmation dialog, block days, logout; own database, Telegram off).
+Tests: `npm test` (logic, with a throwaway database) and `npm run test:e2e` (owner panel in a mobile browser with Playwright: login, confirm and cancel appointments, block days, logout, landing and demo panel; own database, Telegram off).
 
 ## Deploy
 

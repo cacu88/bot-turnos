@@ -4,13 +4,14 @@ import { useActionState } from "react";
 import { blockDayAction } from "./actions";
 
 // Botón que pide confirmación antes de mandar el formulario (ej: cancelar un turno).
-export function ConfirmButton({ message, children, className, disabled }: { message: string; children: React.ReactNode; className?: string; disabled?: boolean }) {
+export function ConfirmButton({ message, children, className, demo }: { message: string; children: React.ReactNode; className?: string; demo?: boolean }) {
   return (
     <button
+      type={demo ? "button" : "submit"}
       className={className}
-      disabled={disabled}
       onClick={(e) => {
         if (!window.confirm(message)) e.preventDefault();
+        else if (demo) alert(DEMO_ALERT);
       }}
     >
       {children}
@@ -18,8 +19,20 @@ export function ConfirmButton({ message, children, className, disabled }: { mess
   );
 }
 
-export function BlockDayForm({ minDate }: { minDate: string }) {
-  const [state, action, pending] = useActionState(blockDayAction, undefined);
+const DEMO_ALERT = "Esto es un panel de ejemplo: no se guardan cambios. En el panel real esta acción funciona de verdad.";
+
+// En el demo el botón se ve igual pero solo avisa que es un ejemplo.
+export function DemoAware({ demo, children, className }: { demo: boolean; children: React.ReactNode; className?: string }) {
+  return (
+    <button type={demo ? "button" : "submit"} className={className} onClick={demo ? () => alert(DEMO_ALERT) : undefined}>
+      {children}
+    </button>
+  );
+}
+
+export function BlockDayForm({ minDate, demo = false }: { minDate: string; demo?: boolean }) {
+  const [state, realAction, pending] = useActionState(blockDayAction, undefined);
+  const action = demo ? () => alert(DEMO_ALERT) : realAction;
   const input = "rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900";
   return (
     <form action={action} className="flex flex-wrap items-end gap-2">

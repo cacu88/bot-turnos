@@ -80,15 +80,27 @@ export async function weekSummary(fromDate: string, days = 7) {
     db.select({ date: blockedDays.date }).from(blockedDays).where(and(gte(blockedDays.date, dates[0]), lt(blockedDays.date, addDays(dates[0], days)!))),
   ]);
   const blockedSet = new Set(blocked.map((b) => b.date));
-  return dates.map((date) => ({
+  return dates.map((date) => dayCard(date, rows.filter((r) => formatUy(r.startsAt).date === date).length, blockedSet.has(date)));
+}
+
+export type DayCard = ReturnType<typeof dayCard>;
+
+// Una tarjeta de la semana (la usan el panel real y el demo).
+export function dayCard(date: string, count: number, blocked: boolean) {
+  const noon = uyTime(date, "12:00")!;
+  return {
     date,
-    label: formatUy(uyTime(date, "12:00")!).long,
-    weekday: shortWeekday.format(uyTime(date, "12:00")!).replace(".", ""), // "mié"
+    label: formatUy(noon).long,
+    weekday: shortWeekday.format(noon).replace(".", ""), // "mié"
     dayNumber: Number(date.slice(8)),
-    count: rows.filter((r) => formatUy(r.startsAt).date === date).length,
-    blocked: blockedSet.has(date),
-    closed: !business.openDays.includes(new Date(uyTime(date, "12:00")!).getUTCDay()), // día que no abre (ej: domingo)
-  }));
+    count,
+    blocked,
+    closed: isClosedWeekday(date), // día que no abre (ej: domingo)
+  };
+}
+
+export function isClosedWeekday(date: string): boolean {
+  return !business.openDays.includes(new Date(uyTime(date, "12:00")!).getUTCDay());
 }
 
 export async function blockedDay(date: string) {
