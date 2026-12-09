@@ -87,6 +87,12 @@ export const MENU: Button[] = [
 ];
 const MENU_BOOK_TEXT = "Quiero sacar un turno"; // "Sacar turno" sigue como si lo hubiera escrito
 
+// "/start", "menu", "Menú", "menú 🙂"... (sin acentos ni mayúsculas).
+export function isMenuRequest(text: string): boolean {
+  const t = text.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return t === "/start" || /^menu\W*$/u.test(t);
+}
+
 export function infoText(): string {
   const services = business.services.map((s) => `• ${s.name}: $U ${s.price} (${s.minutes} min)`).join("\n");
   return `💈 ${business.name}\n${services}\n\n🕐 Abrimos ${business.hours}.\n📍 ${business.address}\n💳 Pagás con ${business.payment}.\n\n¿Te reservo un turno?`;
@@ -161,10 +167,12 @@ export async function handleIncoming(
     return "replied";
   }
 
-  // /start (al tocar "Iniciar"): saludo fijo, sin gastar la IA.
+  // /start (al tocar "Iniciar") o "menú": saludo fijo con los botones, sin gastar la IA.
+  const asksMenu = isMenuRequest(msg.text);
   let reply: string;
+  let firstMessage = false; // primer mensaje del chat (en WhatsApp no hay "Iniciar"): también lleva el menú
   const effects: Effects = {};
-  if (msg.text.trim() === "/start") {
+  if (asksMenu) {
     reply = welcome(msg.name);
   } else {
     const counts = await recentCounts(msg.chatId, now);
@@ -177,6 +185,7 @@ export async function handleIncoming(
       await alertOwner(send, "ai-cap", `El bot llegó al tope de ${LIMITS.allChatsPerDay} mensajes a la IA en 24 horas y está respondiendo un mensaje fijo. Si es normal, subí LIMITS.allChatsPerDay; si no, puede ser abuso.`, { now, ownerChatId });
       return "replied";
     }
+    firstMessage = !(await db.select({ id: messages.id }).from(messages).where(eq(messages.chatId, msg.chatId)).limit(1)).length;
     await db.insert(messages).values({ chatId: msg.chatId, role: "user", text: msg.text, createdAt: now });
     // "Escribiendo…" mientras piensa la IA (si falla, no importa).
     typing?.(msg.chatId).catch(() => {});
@@ -198,7 +207,7 @@ export async function handleIncoming(
 
   // Si la IA armó una propuesta, el cliente ve el resumen escrito por el código
   // (no el texto de la IA) con los botones para confirmar.
-  const buttons = effects.proposal?.buttons ?? (msg.text.trim() === "/start" ? MENU : undefined);
+  const buttons = effects.proposal?.buttons ?? (asksMenu || firstMessage ? MENU : undefined);
   if (effects.proposal) reply = (effects.cancelled ? `Listo, cancelé tu turno de ${effects.cancelled.service} del ${when(effects.cancelled)}.\n\n` : "") + effects.proposal.text;
   await send(msg.chatId, reply, buttons);
   await db.insert(messages).values({ chatId: msg.chatId, role: "bot", text: reply, createdAt: Date.now() });

@@ -9,7 +9,7 @@ import type { Button, Incoming } from "./bot.ts";
 // desde el último mensaje del cliente. Fuera de eso hacen falta plantillas pagas,
 // así que el bot nunca escribe primero por WhatsApp (ver channels.ts).
 
-const GRAPH = () => `https://graph.facebook.com/${process.env.WHATSAPP_GRAPH_VERSION || "v26.0"}`;
+const GRAPH = () => `https://graph.facebook.com/${process.env.WHATSAPP_GRAPH_VERSION || "v27.0"}`;
 const MAX_BUTTONS = 3; // límites de Meta para los botones de respuesta
 const MAX_TITLE = 20;
 const MAX_BODY_WITH_BUTTONS = 1024;

@@ -146,6 +146,25 @@ describe("el bot por WhatsApp", () => {
     assert.deepEqual(sent[0].buttons, MENU);
   });
 
+  test("el primer mensaje de un chat (no hay botón 'Iniciar') lleva el menú; los siguientes no", async () => {
+    const sent: { text: string; buttons?: Button[] }[] = [];
+    const send = async (_chatId: string, text: string, buttons?: Button[]) => {
+      sent.push({ text, buttons });
+    };
+    const ai = () => async () => "¡Hola! ¿En qué te ayudo?";
+    const chat = (id: string, body: string) => ({ ...textMsg(id, body), from: "59899333444" });
+    await handleIncoming(parseWhatsApp(webhook([chat("wamid.J", "hola")], []))[0], send, { ai });
+    await handleIncoming(parseWhatsApp(webhook([chat("wamid.K", "precios?")], []))[0], send, { ai });
+    assert.deepEqual(sent[0].buttons, MENU);
+    assert.equal(sent[1].buttons, undefined);
+  });
+
+  test("escribir 'menú' muestra el saludo con los botones (sin IA)", async () => {
+    const { isMenuRequest } = await import("../src/lib/bot.ts");
+    for (const t of ["/start", "menu", "Menú", " MENU ", "menú 🙂", "menu!"]) assert.equal(isMenuRequest(t), true, t);
+    for (const t of ["el menú de precios", "menudo", "hola"]) assert.equal(isMenuRequest(t), false, t);
+  });
+
   test("el bot no puede escribir primero por WhatsApp (sí por Telegram)", () => {
     assert.equal(canStartChat("whatsapp:59899111222"), false);
     assert.equal(canStartChat("telegram:1"), true);
