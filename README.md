@@ -74,7 +74,10 @@ Tests: `npm test` (logic, with a throwaway database) and `npm run test:e2e` (own
 
 ## Roadmap
 
-- WhatsApp channel
+- Day-before reminders on WhatsApp too, using Meta-approved message templates (outside the 24-hour window they're billed by Meta, so it's an opt-in for businesses willing to pay).
+- Reschedule instead of cancel-and-rebook: a signed, single-use link from the reminder that still goes through the same confirm step.
+- Several staff members with their own schedules, so the bot offers slots per professional.
+- No-show history in the owner panel, to spot repeat offenders and fill freed slots faster.
 
 ## License
 
