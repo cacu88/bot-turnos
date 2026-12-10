@@ -222,6 +222,16 @@ describe("el dueño cancela un turno", () => {
     assert.equal(calls, 1);
   });
 
+  test("WhatsApp: escribir 'menú' también abre la ventana de 24 horas para avisarle", async () => {
+    const { handleIncoming } = await import("../src/lib/bot.ts");
+    const chat = "whatsapp:59899555666";
+    const a = await appointment(chat, "2026-12-12", "12:00");
+    await handleIncoming({ id: "whatsapp:wamid.M", chatId: chat, text: "menú", name: null }, async () => {}, { now: NOW - 3_600_000 });
+    let calls = 0;
+    assert.deepEqual(await agenda.cancelByOwner(a.id, async () => void calls++, NOW), { ok: true, notified: true });
+    assert.equal(calls, 1);
+  });
+
   test("un turno que ya empezó no se cancela (lo controla el servidor, no la pantalla)", async () => {
     const a = await appointment("telegram:53", "2026-12-10", "08:00");
     assert.deepEqual(await agenda.cancelByOwner(a.id, send, NOW), { ok: false, notified: false });

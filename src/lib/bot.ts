@@ -173,6 +173,9 @@ export async function handleIncoming(
   let firstMessage = false; // primer mensaje del chat (en WhatsApp no hay "Iniciar"): también lleva el menú
   const effects: Effects = {};
   if (asksMenu) {
+    // "menú" se guarda: cuenta como "el cliente escribió" para la ventana de 24 h de WhatsApp.
+    // "/start" no (es el botón "Iniciar" de Telegram): así la charla con la IA empieza con el cliente.
+    if (msg.text.trim() !== "/start") await db.insert(messages).values({ chatId: msg.chatId, role: "user", text: msg.text, createdAt: now });
     reply = welcome(msg.name);
   } else {
     const counts = await recentCounts(msg.chatId, now);

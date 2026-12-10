@@ -29,13 +29,14 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: "Cuánto tiempo se guardan",
     body: [
-      "Las conversaciones se borran solas a los 30 días. Los turnos quedan como historial de la agenda de la demo.",
+      "Las conversaciones se borran solas a los 30 días.",
+      "Los turnos (con tu nombre, el servicio, el horario y el identificador del chat) quedan como historial de la agenda de la demo hasta que pidas borrarlos.",
     ],
   },
   {
     title: "Cómo pedir que se borren tus datos",
     body: [
-      "Abrí un pedido en el repositorio del proyecto (enlace abajo) indicando el canal y el día en que escribiste, sin publicar tu número: te pedimos el dato por privado y borramos todo lo asociado a tu chat.",
+      "Abrí un pedido en el repositorio del proyecto (enlace abajo) indicando el canal y el día en que escribiste, sin publicar tu número: te pedimos el dato por privado y borramos todo lo asociado a tu chat, incluidos los turnos.",
     ],
   },
 ];
