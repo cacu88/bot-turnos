@@ -1,3 +1,5 @@
+@AGENTS.md
+
 # Bot de turnos (portfolio)
 
 Bot de Telegram para un negocio chico (turnos). Pieza de portfolio freelance. Ver README.md.
