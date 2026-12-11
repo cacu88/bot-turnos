@@ -6,7 +6,12 @@ import { AiUnavailable, type Ai } from "./ai.ts";
 //   devolvemos el resultado (functionResponse), hasta que responde con texto.
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
-export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+// Primero el liviano: en el nivel gratis 3.8-flash da solo 20 pedidos por día (y cada
+// mensaje puede usar varios), flash-lite da 500. Verificado en AI Studio 2026-12-11.
+export const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+// Nivel de razonamiento por modelo ("minimal" no lo acepta 3.8-flash: da 400).
+const THINKING: Record<string, string> = { "gemini-3.5-flash-lite": "minimal" };
+const DEFAULT_THINKING = "low";
 const TIMEOUT_MS = 20_000;
 const MAX_TOOL_ROUNDS = 5; // por si la IA se queda dando vueltas
 // Errores "de Google" que se arreglan probando otro modelo o más tarde.
@@ -60,7 +65,7 @@ export function createGemini(apiKey: string, models = GEMINI_MODELS, fetcher: ty
       let usedTools = false;
       try {
         for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-          const content = await generate(model, { ...base, contents });
+          const content = await generate(model, { ...base, contents, generationConfig: { thinkingConfig: { thinkingLevel: THINKING[model] ?? DEFAULT_THINKING } } });
           const calls = content?.parts.filter((p) => p.functionCall) ?? [];
           if (calls.length === 0 || round === MAX_TOOL_ROUNDS) {
             const text = content?.parts.map((p) => p.text ?? "").join("").trim();

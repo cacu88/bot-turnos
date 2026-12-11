@@ -15,7 +15,7 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 - **Sends day-before reminders** with one-tap **Confirm / Cancel** buttons, so no-shows drop and freed slots can be rebooked. Appointments already confirmed (e.g. by phone) get a "see you tomorrow" with a single *Can't make it* button instead.
 - **Notifies the owner** on Telegram every time an appointment is booked, confirmed or cancelled.
 - **Remembers the conversation**, so customers don't have to repeat themselves. Conversations older than 30 days are deleted automatically.
-- **Protects the free AI quota**: per-customer limits (10/min, 30/day) plus a bot-wide cap of 500 AI messages per 24 hours, with a fixed reply beyond that.
+- **Protects the free AI quota**: per-customer limits (10/min, 30/day) plus a bot-wide cap of 200 AI messages per 24 hours (each message can take several AI calls, and the free tier allows 500 a day), with a fixed reply beyond that.
 - **Alerts the owner** on Telegram when something breaks (unexpected AI errors, failed reminders, bot-wide cap reached), at most once per hour per problem.
 - **Works on Telegram and WhatsApp** (official Meta Cloud API). The core doesn't know which channel a message came from; each customer gets answered on their own channel. WhatsApp only allows free messages within 24 hours of the customer's last message, so day-before reminders stay on Telegram and WhatsApp customers are told to write if they can't make it.
 - **Owner web panel** (`/panel`, password-protected): today's agenda and the next 7 days, who confirmed and estimated revenue, confirm by hand (phone confirmations), cancel an appointment (the customer is notified on their chat) and block days off (holidays, vacations) so the bot stops offering them.
@@ -27,7 +27,7 @@ Built for a demo barbershop, but the business data lives in a single file, so it
 - **Channel-agnostic core** (`src/lib/bot.ts`): Telegram and WhatsApp are adapters (`channels.ts` picks one per chat), and the same goes for swapping Gemini for another AI provider.
 - **Reliable webhook**: it acknowledges Telegram/Meta right away and processes the message afterwards. Every message is handled exactly once, even if the platform retries.
 - **Abuse protection**: each chat can send up to 10 messages per minute and 100 per day. Past that, the bot replies with a fixed message and the AI is not called, so one user can't burn the AI quota for everyone.
-- **Graceful degradation**: if the AI model is overloaded, it falls back to a lighter model, and if that fails too, it asks the customer to try again in a minute.
+- **Graceful degradation**: a light model with reasoning turned down answers first (fast, and it has the biggest free quota); if it's overloaded, a stronger model takes over, and if that fails too, it asks the customer to try again in a minute.
 - No SDKs: Telegram, WhatsApp and Gemini are called with plain `fetch`. Automated tests use `node:test`.
 
 | File | Role |

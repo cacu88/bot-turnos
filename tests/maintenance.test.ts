@@ -105,7 +105,7 @@ describe("tope de IA entre todos los clientes", () => {
     assert.equal(aiCalls, 0);
     assert.deepEqual(sent.filter((m) => m.chatId !== OWNER).map((m) => m.text), [BOT_LIMIT_REPLY, BOT_LIMIT_REPLY]);
     assert.equal(toOwner().length, 1);
-    assert.match(toOwner()[0].text, /tope de 500 mensajes/);
+    assert.match(toOwner()[0].text, new RegExp(`tope de ${LIMITS.allChatsPerDay} mensajes`));
     assert.equal((await db.select().from(messages)).length, LIMITS.allChatsPerDay);
   });
 

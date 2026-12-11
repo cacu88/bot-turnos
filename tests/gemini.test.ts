@@ -34,7 +34,20 @@ describe("Gemini", () => {
         { role: "model", parts: [{ text: "¿qué tal?" }] },
         { role: "user", parts: [{ text: "turno" }] },
       ],
+      generationConfig: { thinkingConfig: { thinkingLevel: "low" } },
     });
+  });
+
+  test("razonamiento por modelo: 'minimal' en flash-lite, 'low' en el resto (3.8-flash no acepta 'minimal')", async () => {
+    const g = fakeGoogle({ "gemini-3.5-flash-lite": status(503), "gemini-3.8-flash": ok("hola") });
+    await createGemini("k", ["gemini-3.5-flash-lite", "gemini-3.8-flash"], g.fetcher)("s", [{ role: "user", text: "x" }]);
+    assert.deepEqual(
+      g.calls.map((c) => [c.model, c.body.generationConfig]),
+      [
+        ["gemini-3.5-flash-lite", { thinkingConfig: { thinkingLevel: "minimal" } }],
+        ["gemini-3.8-flash", { thinkingConfig: { thinkingLevel: "low" } }],
+      ],
+    );
   });
 
   test("saturado (503) o sin cupo (429): prueba el siguiente modelo", async () => {

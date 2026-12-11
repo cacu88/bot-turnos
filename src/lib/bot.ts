@@ -32,7 +32,8 @@ export const BUSY_REPLY = "Uy, estoy con mucha demanda en este momento 🙏 ¿Me
 // allChatsPerDay: entre todos los clientes (por si alguien usa muchas cuentas).
 // perDay es bajo a propósito (sacar un turno lleva 5-10 mensajes): así hacen falta
 // muchas cuentas para llenar el tope global y dejar al bot sin responder.
-export const LIMITS = { perMinute: 10, perDay: 30, allChatsPerDay: 500 };
+// allChatsPerDay 200: cada mensaje usa 1 a 6 llamadas y Gemini gratis da 500 por día.
+export const LIMITS = { perMinute: 10, perDay: 30, allChatsPerDay: 200 };
 export const TOO_FAST_REPLY = "Uy, vas muy rápido 😅 Esperá un minuto y seguimos.";
 export const DAILY_LIMIT_REPLY = `Por hoy llegamos al límite de mensajes 🙏 Si necesitás algo urgente, pasá por el local (${business.address}). ¡Mañana seguimos!`;
 export const BOT_LIMIT_REPLY = `Hoy tuve muchísimas consultas y no puedo responder más por ahora 🙏 Escribime más tarde o pasá por el local (${business.address}).`;
